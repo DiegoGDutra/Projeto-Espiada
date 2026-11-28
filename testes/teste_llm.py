@@ -171,8 +171,9 @@ llm.verificar = lambda: None
 cliente = usa(ClienteFalso('{"nivel": "baixo", "comentario": "Sem sinais de risco."}'))
 andamento = []
 resumo = predicao.recalcular_todos(ao_progredir=andamento.append)
-assert resumo == {"total": 5000, "feitos": 4999, "puladas": 1, "falhas": 0, "interrompido": False}, resumo
-assert len(andamento) == 5000 and andamento[-1] == resumo and len(cliente.chamadas) == 4999
+assert resumo == {"total": 5000, "feitos": 4999, "puladas": 1, "falhas": 0, "interrompido": False,
+                  "avisados": 0}, resumo  # sem Telegram configurado, ninguém é avisado
+assert len(andamento) == 5000 and andamento[-1] | {"avisados": 0} == resumo and len(cliente.chamadas) == 4999
 assert predicao.recalcular_todos()["puladas"] == 5000  # segunda rodada: ninguém mudou
 assert predicao.recalcular_todos(forcar=True)["feitos"] == 5000
 usa(ClienteFalso("lixo"))

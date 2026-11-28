@@ -25,6 +25,9 @@ O Espiada é um sistema web que acompanha o desempenho dos alunos e aponta quem 
 - **Estatística:** medidas descritivas, histogramas, boxplots, aprovação e reprovação, evolução por semestre e exportação em CSV, com filtros por período, semestre, disciplina e turma. O professor vê só as próprias turmas. A secretaria também vê os fatores ligados à evasão e a comparação entre grupos. A seção [Estatística](#estatística) explica cada cálculo.
 - **Turmas:** a aba Turmas lista as turmas com disciplina, docente, semestre, turno, modalidade e vagas, com busca e filtro por semestre.
 - **Cadastro de usuários:** a secretaria cadastra aluno, professor ou secretaria pela aba Config.
+- **Relatórios:** na aba Relatórios, o professor e a secretaria geram o relatório do curso (todos os alunos que acompanham, com indicadores e risco), de uma turma (notas, frequência, situação e risco de cada aluno; o professor só vê as próprias turmas) ou de um aluno. Cada um pode ser baixado em CSV, que abre direto no Excel, ou impresso e salvo em PDF pelo próprio navegador. O aluno baixa o próprio relatório de desempenho na tela Meu desempenho, com o nível de risco e sem a porcentagem.
+- **Pesos das regras:** a secretaria muda o peso de cada regra de risco, de 0 a 5, na aba Config. Os cortes de nível e as regras duras não mudam. Com modelo treinado, o risco mostrado continua vindo dele; os pesos valem para o cálculo por regras.
+- **Aviso de alto risco:** com um bot do Telegram configurado, a coordenação recebe um aviso a cada predição em risco alto (o recálculo em lote manda um aviso só, no fim), sem repetir o mesmo aluno em 24 h. A seção [Avisos pelo Telegram](#avisos-pelo-telegram) explica como ligar.
 
 ## Como o risco é calculado
 
@@ -32,7 +35,7 @@ O Espiada é um sistema web que acompanha o desempenho dos alunos e aponta quem 
 
 **Sem modelo treinado**, o cálculo tem três camadas: uma pontuação por regras, uma opinião da LLM e as regras duras. A pontuação e os fatores mostram **por que** o sistema apontou risco; a LLM é uma análise complementar.
 
-**Pontuação por regras.** Cada sinal de alerta soma pontos: frequência média abaixo de 75% (+2), nota média abaixo de 60 (+2), reprovação no histórico (+1), reclamação no feedback, ou seja, avaliação 1 ou 2 (+1), e morar a mais de 30 km do campus (+1). Com 4 pontos ou mais o risco é alto, com 2 ou 3 é médio, e abaixo disso é baixo. Um indicador sem dado, como o de um aluno ainda sem notas, não soma ponto. Os pesos estão na lista `REGRAS` de `app/models/predicao.py`.
+**Pontuação por regras.** Cada sinal de alerta soma pontos: frequência média abaixo de 75% (+2), nota média abaixo de 60 (+2), reprovação no histórico (+1), reclamação no feedback, ou seja, avaliação 1 ou 2 (+1), e morar a mais de 30 km do campus (+1). Com 4 pontos ou mais o risco é alto, com 2 ou 3 é médio, e abaixo disso é baixo. Um indicador sem dado, como o de um aluno ainda sem notas, não soma ponto. Esses são os pesos padrão, da lista `REGRAS` de `app/models/predicao.py`; os pesos em uso ficam na tabela `pesos_regras` e a secretaria muda cada um, de 0 a 5, na aba Config. (0 desliga a regra). Os cortes de 4 e 2 pontos e as regras duras não mudam.
 
 **Opinião da LLM.** A LLM recebe os indicadores do aluno, o resumo de cada semestre (nota média, frequência média e reprovações), os três últimos comentários dele e a pré-análise das regras. Com isso ela enxerga o que as médias escondem: a tendência entre os semestres e o tom dos comentários. Ela devolve um nível e um comentário curto, num JSON com formato obrigatório. Não é um chat: o prompt é fixo e ninguém digita nada para ela. O comentário do aluno entra como dado, e o prompt manda ignorar qualquer ordem escrita nele.
 
@@ -45,6 +48,8 @@ O Espiada é um sistema web que acompanha o desempenho dos alunos e aponta quem 
 - quando as duas valem ao mesmo tempo, o histórico curto vence e o risco fica **médio**.
 
 **Sem a LLM.** Se o Ollama estiver fora do ar ou a resposta vier fora do formato, a predição sai sem comentário, usando o modelo treinado (ou só as regras, se não houver modelo), fica marcada com `origem = regras` e a tela mostra o aviso com o motivo. O sistema nunca deixa de funcionar por causa da LLM.
+
+**Alteração manual.** A secretaria, ou o professor que dá aula para o aluno, pode trocar o nível na ficha do aluno, sempre com uma justificativa (até 1000 caracteres). A alteração vira uma linha nova em `predicao_ia`, com `origem = manual`, quem alterou e a justificativa, e passa a ser o risco mostrado nas telas, sem porcentagem. Ela vale até alguém clicar em **Gerar predição** de novo; o recálculo em lote não passa por cima dela. As regras duras continuam valendo: um nível que elas não permitem é recusado. O aluno vê a justificativa no próprio histórico, mas não quem alterou. A avaliação LLM x regras ignora os alunos alterados manualmente.
 
 ### A LLM
 
@@ -275,9 +280,10 @@ Projeto-Espiada/
 ├── docker-compose.yml               # sistema inteiro: aplicação, PostgreSQL e Ollama opcional
 ├── Dockerfile                       # imagem da aplicação
 ├── .dockerignore                    # lista do que pode entrar na imagem
-├── .env.example                     # modelo do .env (SECRET_KEY e LLM)
+├── .env.example                     # modelo do .env (SECRET_KEY, LLM e Telegram)
 ├── roadmap.md                       # andamento de cada funcionalidade
 ├── dados/                           # dataset sintético em CSV e o dicionário das colunas
+├── docs/                            # PDFs da documentação exportados do Canva: ATA, Especificação, Arquitetura e Acompanhamento
 ├── scripts/                         # ferramentas que rodam à parte do sistema
 │   ├── iniciar.py                   # entrada do container: prepara o banco e sobe o servidor
 │   ├── importar.py                  # carrega o dataset no banco e cria os logins
@@ -304,6 +310,8 @@ Projeto-Espiada/
     │   ├── avaliacao.py             # compara o risco previsto com o gabarito (matriz de confusão, F1, AUC, IC 95%)
     │   ├── estatistica.py           # medidas, distribuições, aprovação, evolução, fatores e CSV
     │   ├── inferencia.py            # testes estatísticos (qui-quadrado, Welch, Mann-Whitney, Holm, McNemar)
+    │   ├── relatorio.py             # relatórios por curso, turma e aluno
+    │   ├── notificacao.py           # aviso de alto risco pelo Telegram, sem repetir o aluno em 24 h
     │   └── feedback.py              # comentários do aluno
     ├── controllers/                 # C: rotas HTTP
     │   ├── comum.py                 # leitura de JSON e checagem de perfil
@@ -311,8 +319,9 @@ Projeto-Espiada/
     │   ├── paginas.py               # entrega as telas
     │   ├── academico.py             # cursos, disciplinas, docentes e turmas
     │   ├── alunos.py                # lista, ficha, feedback e predição
-    │   ├── predicoes.py             # recálculo em lote e comandos recalcular-predicoes e treinar-modelo
-    │   └── estatisticas.py          # rotas de estatística e exportação em CSV
+    │   ├── predicoes.py             # recálculo em lote, pesos, avisos e comandos recalcular-predicoes e treinar-modelo
+    │   ├── estatisticas.py          # rotas de estatística e exportação em CSV
+    │   └── relatorios.py            # relatórios em JSON e CSV
     ├── views/                       # V: telas
     │   ├── login.html               # login
     │   ├── interface.html           # painel, monitoramento, predições, estatística, avaliação e meu desempenho
@@ -326,7 +335,7 @@ Uma requisição sempre faz o mesmo caminho: a tela chama a API, o controller co
 
 ### Visão geral
 
-Os dados acadêmicos vêm do dataset sintético, importado por `scripts/importar.py` (ninguém edita nota ou frequência à mão). O servidor guarda tudo no PostgreSQL, calcula a chance de evasão e o nível de risco de cada aluno, pede para a LLM local explicar o resultado e mostra o resultado no painel conforme o perfil de quem entrou. O aviso à coordenação por WhatsApp ou Telegram ainda é planejado.
+Os dados acadêmicos vêm do dataset sintético, importado por `scripts/importar.py` (ninguém edita nota ou frequência à mão). O servidor guarda tudo no PostgreSQL, calcula a chance de evasão e o nível de risco de cada aluno, pede para a LLM local explicar o resultado e mostra o resultado no painel conforme o perfil de quem entrou. Quando uma predição sai em risco alto, a coordenação recebe um aviso pelo Telegram, se ele estiver configurado.
 
 ```mermaid
 flowchart LR
@@ -339,7 +348,7 @@ flowchart LR
     API <--> DB[("PostgreSQL<br/>docker-compose.yml")]
     CALC <-->|contexto do aluno| LLM["LLM Ollama<br/>(local, qwen3:4b nos testes)"]
     CALC -->|grava predição| DB
-    CALC -->|alto risco| NOTIF["WhatsApp / Telegram<br/>coordenação (planejado)"]
+    CALC -->|alto risco| NOTIF["Telegram<br/>coordenação (opcional)"]
     U["Usuário<br/>aluno, professor, secretaria"] -->|login.html| API
     API -->|interface.html| PAINEL["Painel<br/>dashboard, filtros, gráficos"]
     PAINEL --> U
@@ -381,12 +390,12 @@ flowchart TD
 
 ## Banco de dados e API
 
-O banco tem 19 tabelas, criadas a partir de `app/schema.sql`. As regras de validação ficam no próprio banco: nota e frequência, por exemplo, só aceitam valores de 0 a 100. As tabelas formam quatro grupos:
+O banco tem 21 tabelas, criadas a partir de `app/schema.sql`. As regras de validação ficam no próprio banco: nota e frequência, por exemplo, só aceitam valores de 0 a 100. As tabelas formam quatro grupos:
 
 - **Estrutura acadêmica:** `cursos`, `periodos_curriculares`, `disciplinas`, `turmas` e `docentes`. A turma liga uma disciplina e um docente num semestre.
 - **O aluno:** `alunos` (o `codigo_academico`, como `AES0001`, é a matrícula), `matriculas_curso`, `registros_academicos` (notas e frequência por turma e tentativa), `enderecos_alunos`, `cidades`, `perfis_socioeconomicos`, `tipos_bolsa` e `bolsas_alunos`.
 - **Avaliação:** `indicadores_risco` traz um risco já calculado pelo dataset e **não** entra na predição, porque seria copiar a resposta; `desfechos_alunos` diz quem de fato evadiu em 12 meses e serve só para medir se a predição acerta.
-- **Do sistema:** `usuario`, `feedback`, `predicao_ia`, o histórico de predições com o nível, a origem (`llm` ou `regras`), o modelo e os detalhes do cálculo, e `modelo_risco`, as versões do modelo treinado (aprovadas ou não) com os pesos e as métricas.
+- **Do sistema:** `usuario`, `feedback`, `predicao_ia`, o histórico de predições com o nível, a origem (`llm`, `regras` ou `manual`), quem alterou e a justificativa, o modelo e os detalhes do cálculo, `modelo_risco`, as versões do modelo treinado (aprovadas ou não) com os pesos e as métricas, `pesos_regras`, os pesos das regras em uso, e `notificacoes`, os avisos de alto risco já enviados.
 
 ```mermaid
 erDiagram
@@ -417,10 +426,25 @@ Na ponta de cada ligação, `||` quer dizer exatamente um, `o|` zero ou um e `o{
 A API fica toda em `/api/...`, usa JSON na entrada e na saída e exige login em todas as rotas, menos `POST /api/login`. Os erros vêm sempre como `{"erro": "..."}`, com o status HTTP correspondente (400 dado inválido, 401 sem login, 403 sem permissão, 404 não encontrado, 409 já existe, 429 login bloqueado, 503 Ollama fora no recálculo). As rotas são:
 
 - **Sessão e usuários:** `POST /api/login`, `POST /api/logout`, `GET /api/sessao` e `POST /api/usuarios` (só secretaria).
-- **Estrutura acadêmica:** `GET /api/cursos`, `/api/disciplinas`, `/api/docentes` e `/api/turmas`.
+- **Estrutura acadêmica:** `GET /api/cursos`, `/api/disciplinas`, `/api/docentes` e `/api/turmas` (o professor recebe só as próprias turmas).
 - **Alunos:** `GET /api/alunos` (lista com indicadores e risco atual), `GET /api/alunos/{matricula}` (ficha com as disciplinas) `POST /api/alunos/{matricula}/feedback` (só o próprio aluno) e `GET` na mesma rota (feedbacks do aluno, para quem pode vê-lo).
-- **Predições:** `POST /api/alunos/{matricula}/predicao` gera e grava uma predição, e `GET` na mesma rota devolve o histórico; `POST /api/predicoes/recalcular` e `GET /api/predicoes/recalculo` cuidam do recálculo em lote, e `GET /api/avaliacao` mede o acerto das predições (só secretaria).
+- **Predições:** `POST /api/alunos/{matricula}/predicao` gera e grava uma predição, e `GET` na mesma rota devolve o histórico; `POST /api/alunos/{matricula}/predicao/alteracao` com `{"nivel", "justificativa"}` altera o nível manualmente (secretaria ou professor da turma); `POST /api/predicoes/recalcular` e `GET /api/predicoes/recalculo` cuidam do recálculo em lote, e `GET /api/avaliacao` mede o acerto das predições (só secretaria).
 - **Estatística:** `GET /api/estatisticas` (tudo da aba, com filtros `periodo`, `semestre`, `disciplina` e `turma`), `/api/estatisticas/opcoes`, `/api/estatisticas/descritiva` e `/api/estatisticas/exportar/{tabela}` para professor e secretaria; `/api/estatisticas/evasao`, `/api/estatisticas/avaliacao` e `/api/estatisticas/tendencia` só para a secretaria. A ficha do aluno (`GET /api/alunos/{matricula}`) também traz a previsão de tendência do próximo semestre.
+
+- **Relatórios:** `GET /api/relatorios/curso`, `/api/relatorios/turma?turma=ID` e `/api/relatorios/aluno?matricula=X` devolvem título, resumo, colunas e linhas em JSON; com `&formato=csv`, baixam o CSV. Curso e turma são de professor e secretaria; o aluno pede só o próprio.
+- **Configurações (só secretaria):** `GET` e `PUT /api/config/pesos` (corpo `{regra: peso}`), `GET /api/config/notificacoes` (se o Telegram está ligado e quantos alunos foram avisados em 24 h) e `POST /api/config/notificacoes/teste` (mensagem de teste).
+
+## Avisos pelo Telegram
+
+O aviso de alto risco usa um bot do Telegram, que é gratuito (o WhatsApp exige uma conta comercial paga). Para ligar:
+
+1. No Telegram, fale com o **@BotFather**, crie um bot com `/newbot` e copie o token.
+2. Adicione o bot ao grupo da coordenação e mande uma mensagem qualquer no grupo.
+3. Abra `https://api.telegram.org/bot<TOKEN>/getUpdates` no navegador e copie o `chat.id` do grupo (começa com `-`).
+4. Coloque `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID` no `.env` e suba de novo com `docker compose up -d`.
+5. Na aba Config., clique em **Enviar mensagem de teste**.
+
+O aviso sai quando alguém gera uma predição em risco alto ou altera o nível para alto; o recálculo em lote junta todos os altos num aviso só, no fim, em mensagens de até 100 alunos. Quem já foi avisado nas últimas 24 h fica de fora. A mensagem leva só a matrícula e o período, sem o nome, porque o Telegram é um serviço externo. Se o envio falhar, a predição segue normal, a falha vai para o log e o aluno fica para o próximo aviso. Os testes desligam o Telegram e simulam o envio. Alunos que nunca receberam uma predição não geram aviso, mesmo que o modelo os mostre em risco alto.
 
 ## Limitações conhecidas
 
@@ -448,11 +472,7 @@ A API fica toda em `/api/...`, usa JSON na entrada e na saída e exige login em 
 - Confirmar com a coordenação os cortes de 15% e 30% do nível de risco.
 - Comparar com o Ollama nos 5000 alunos se a LLM melhora o acerto do modelo; ajustar o prompt com esse resultado.
 - Tratar os dados enviados à LLM de acordo com a LGPD.
-- Deixar os pesos das regras configuráveis, com rota e tela.
-- Avisar a coordenação sobre alunos em alto risco por WhatsApp ou Telegram.
-- Exportar relatórios em PDF e CSV, por aluno, turma e curso.
 - Mostrar os alunos e o risco de cada turma na aba Turmas, com o professor vendo só as próprias turmas.
-- Permitir a alteração manual de uma predição, sempre com justificativa.
 - Recalcular automaticamente quando chegarem dados novos.
 - Servir o sistema por HTTPS e testar com vários usuários ao mesmo tempo.
 

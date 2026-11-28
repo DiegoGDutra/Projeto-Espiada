@@ -142,6 +142,9 @@ footer.app-footer .placeholder{background:#FFF4E5;color:#9A3E00;padding:1px 5px;
 .rede circle{fill:var(--risk-high);}
 .rede circle.alvo{fill:transparent; cursor:pointer;}
 #grafico{position:relative;}
+.rel-acoes{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;} .rel-acoes a.btn{text-decoration:none;display:inline-block;}
+.rel-resumo{display:flex;flex-wrap:wrap;gap:8px 28px;margin:0 0 16px;} .rel-resumo dt{font-size:11.5px;color:var(--text-soft);} .rel-resumo dd{margin:0;font-weight:600;font-size:13.5px;}
+.alterar{margin-top:10px;} .alterar summary{cursor:pointer;font-size:13px;color:var(--text-soft);margin-bottom:8px;}
 .dica{position:absolute; transform:translate(-50%,-100%); background:var(--navy-900); color:#fff; font-size:12px;
   padding:5px 9px; border-radius:6px; white-space:nowrap; pointer-events:none;}
 .rede text{font-size:11.5px; fill:var(--text-soft);}
@@ -365,6 +368,12 @@ tbody tr:last-child td{border-bottom:none;}
   <!-- MEU DESEMPENHO (aluno) -->
   <section class="section" id="sec-meu">
     <div class="panel ficha" id="minhaFicha"><p class="vazio">Carregando…</p></div>
+    <div class="panel">
+      <h3>Relatório de desempenho</h3>
+      <p class="vazio" style="margin-bottom:12px">Suas notas e frequência de todas as disciplinas, para baixar em CSV ou salvar em PDF.</p>
+      <button class="btn" id="meuRelBtn">Ver meu relatório</button>
+      <div id="meuRel" style="margin-top:16px" hidden></div>
+    </div>
     <form class="panel" id="feedbackForm">
       <h3>Enviar feedback</h3>
       <div class="form-grid">
@@ -492,11 +501,19 @@ tbody tr:last-child td{border-bottom:none;}
 
   <!-- RELATORIOS -->
   <section class="section" id="sec-relatorios">
-    <div class="panel placeholder">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h9l5 5v13H6z"/><path d="M15 3v5h5"/></svg>
-      <h3>Relatórios</h3>
-      <p>A exportação de relatórios para coordenação e secretaria é um módulo planejado para uma próxima etapa do protótipo.</p>
+    <div class="panel">
+      <h3>Gerar relatório</h3>
+      <div class="filters">
+        <select id="relTipo" aria-label="Tipo de relatório">
+          <option value="curso">Curso (todos os alunos que você acompanha)</option><option value="turma">Turma</option><option value="aluno">Aluno</option>
+        </select>
+        <select id="relTurma" aria-label="Turma" hidden></select>
+        <input id="relAluno" aria-label="Matrícula do aluno" placeholder="Matrícula (ex.: AES0001)" hidden>
+        <button class="btn" id="relVer">Ver relatório</button>
+      </div>
+      <p class="vazio">O relatório aparece abaixo, com os botões para baixar em CSV (Excel) ou imprimir e salvar em PDF.</p>
     </div>
+    <div class="panel" id="relSaida" hidden></div>
   </section>
 
   <!-- CONFIG -->
@@ -509,6 +526,19 @@ tbody tr:last-child td{border-bottom:none;}
         <label class="vazio"><input type="checkbox" id="recalcForcar"> Reanalisar também quem não mudou</label>
       </div>
       <p class="msg" id="recalcMsg"></p>
+    </div>
+    <form class="panel" id="pesosForm">
+      <h3>Pesos das regras de risco</h3>
+      <p class="vazio" style="margin-bottom:12px">Cada sinal de alerta soma o seu peso (0 a 5; 0 desliga a regra). Com 4 pontos ou mais o risco é alto, com 2 ou 3 é médio. As regras duras (frequência abaixo de 75% e histórico mínimo) não mudam. Enquanto houver modelo treinado em uso, o risco mostrado vem dele; os pesos valem para o cálculo por regras (fatores, reserva sem modelo, pré-análise da LLM e comparação na aba Avaliação). A mudança vale para as próximas predições; use o recálculo acima para aplicar a todos.</p>
+      <div class="form-grid" id="pesosCampos"><p class="vazio">Carregando…</p></div>
+      <div class="rel-acoes"><button class="btn">Salvar pesos</button><button class="btn" type="button" id="pesosPadrao">Voltar ao padrão</button></div>
+      <p class="msg" id="pesosMsg"></p>
+    </form>
+    <div class="panel">
+      <h3>Avisos de alto risco (Telegram)</h3>
+      <p class="vazio" id="notifEstado" style="margin-bottom:12px">Carregando…</p>
+      <button class="btn" id="notifTeste" disabled>Enviar mensagem de teste</button>
+      <p class="msg" id="notifMsg"></p>
     </div>
     <form class="panel" id="cadastroForm">
       <h3>Cadastrar usuário</h3>
@@ -623,6 +653,90 @@ recalcBtn.addEventListener("click", async ()=>{
   }catch(err){ recalcBtn.disabled = false; recalcMsg.style.color = "var(--risk-high)"; recalcMsg.textContent = err.message; }
 });
 
+// relatórios: a API devolve título, resumo, colunas e linhas; a tela mostra, o CSV vem pronto da API e o PDF sai
+// da impressão do navegador numa janela só com o relatório
+const relUrl = (tipo, params) => `/api/relatorios/${tipo}?` + new URLSearchParams(params);
+const relCelula = v => typeof v==="number" ? String(v).replace(".", ",") : esc(v ?? "—");
+const relatorioHtml = r => `<h3>${esc(r.titulo)}</h3>
+  <dl class="rel-resumo">${r.resumo.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${relCelula(v)}</dd></div>`).join("")}</dl>
+  <div class="table-wrap"><table><thead><tr>${r.colunas.map(([,t])=>`<th>${esc(t)}</th>`).join("")}</tr></thead>
+  <tbody>${r.linhas.map(l=>`<tr>${r.colunas.map(([c])=>`<td>${relCelula(l[c])}</td>`).join("")}</tr>`).join("")
+    || `<tr><td colspan="${r.colunas.length}" class="vazio">Nenhum registro.</td></tr>`}</tbody></table></div>`;
+function imprimirRelatorio(r){
+  const w = window.open("", "_blank");
+  if(!w) return alert("O navegador bloqueou a janela de impressão; libere pop-ups para este site.");
+  w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(r.titulo)}</title><style>
+    body{font:12px system-ui,sans-serif;margin:24px;color:#111} h3{font-size:16px;margin:0 0 12px}
+    dl{display:flex;flex-wrap:wrap;gap:6px 24px;margin:0 0 16px} dt{font-size:10px;color:#555} dd{margin:0;font-weight:600}
+    table{border-collapse:collapse;width:100%} th,td{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left} th{background:#f2f2f2}
+    thead{display:table-header-group} tr{break-inside:avoid}</style></head>
+    <body>${relatorioHtml(r)}<p style="color:#555;font-size:10px;margin-top:16px">Espiada — SIMPA</p></body></html>`);
+  w.document.close(); w.focus(); w.print();
+}
+async function mostrarRelatorio(el, tipo, params){
+  el.hidden = false; el.innerHTML = `<p class="vazio">Carregando…</p>`;
+  try{
+    const r = await api(relUrl(tipo, params));
+    el.innerHTML = `<div class="rel-acoes"><a class="btn" href="${relUrl(tipo, {...params, formato:"csv"})}" download>Baixar CSV</a>
+      <button class="btn" type="button">Imprimir / salvar em PDF</button></div>` + relatorioHtml(r);
+    el.querySelector(".rel-acoes button").addEventListener("click", ()=>imprimirRelatorio(r));
+  }catch(err){ el.innerHTML = `<p class="erro-msg">${esc(err.message)}</p>`; }
+}
+const relTipo = document.getElementById("relTipo");
+relTipo.addEventListener("change", ()=>{
+  document.getElementById("relTurma").hidden = relTipo.value!=="turma";
+  document.getElementById("relAluno").hidden = relTipo.value!=="aluno";
+});
+document.getElementById("relVer").addEventListener("click", ()=>{
+  const tipo = relTipo.value;
+  const params = tipo==="turma" ? {turma: document.getElementById("relTurma").value}
+    : tipo==="aluno" ? {matricula: document.getElementById("relAluno").value.trim().toUpperCase()} : {};
+  mostrarRelatorio(document.getElementById("relSaida"), tipo, params);
+});
+document.getElementById("meuRelBtn").addEventListener("click", ()=>
+  mostrarRelatorio(document.getElementById("meuRel"), "aluno", {matricula: minhaMatricula}));
+
+// pesos das regras (só secretaria): de 0 a 5, com o padrão do readme ao lado
+async function carregarPesos(){
+  const el = document.getElementById("pesosCampos");
+  try{
+    el.innerHTML = (await api("/api/config/pesos")).map(p=>`<label>${esc(p.descricao)}
+      <input type="number" name="${p.regra}" min="0" max="5" step="1" required value="${p.peso}" data-padrao="${p.padrao}">
+      <small>padrão ${p.padrao}${p.alterado_em ? ` · alterado em ${quando(p.alterado_em)}` : ""}</small></label>`).join("");
+  }catch(err){ el.innerHTML = `<p class="erro-msg">${esc(err.message)}</p>`; }
+}
+document.getElementById("pesosForm").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const msg = document.getElementById("pesosMsg");
+  const dados = Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k, Number(v)]));
+  try{
+    await api("/api/config/pesos",{method:"PUT", json:dados});
+    msg.style.color = "var(--risk-low)"; msg.textContent = "Pesos salvos. Valem para as próximas predições; use Recalcular para aplicar a todos.";
+    carregarPesos();
+  }catch(err){ msg.style.color = "var(--risk-high)"; msg.textContent = err.message; }
+});
+document.getElementById("pesosPadrao").addEventListener("click", ()=>{
+  document.querySelectorAll("#pesosCampos input").forEach(i=>{ i.value = i.dataset.padrao; });
+  const msg = document.getElementById("pesosMsg");
+  msg.style.color = "var(--text-soft)"; msg.textContent = "Valores padrão preenchidos; clique em Salvar pesos para usar.";
+});
+// avisos de alto risco pelo Telegram: estado e mensagem de teste
+async function carregarNotificacoes(){
+  const el = document.getElementById("notifEstado");
+  try{
+    const n = await api("/api/config/notificacoes");
+    el.textContent = n.configurada
+      ? `Ligado. Cada predição em risco alto avisa a coordenação (o recálculo em lote manda um aviso só, no fim), sem repetir o mesmo aluno em 24 h. A mensagem leva matrícula e período, sem nome. Alunos avisados nas últimas 24 h: ${n.avisados_24h}.`
+      : "Desligado. Para ligar, defina TELEGRAM_TOKEN e TELEGRAM_CHAT_ID no .env e suba o sistema de novo (veja o readme).";
+    document.getElementById("notifTeste").disabled = !n.configurada;
+  }catch(err){ el.textContent = err.message; }
+}
+document.getElementById("notifTeste").addEventListener("click", async ()=>{
+  const msg = document.getElementById("notifMsg");
+  try{ await api("/api/config/notificacoes/teste",{method:"POST"}); msg.style.color = "var(--risk-low)"; msg.textContent = "Mensagem de teste enviada."; }
+  catch(err){ msg.style.color = "var(--risk-high)"; msg.textContent = err.message; }
+});
+
 // aba Turmas: junta turmas, disciplinas e docentes (rotas só de leitura) numa tabela com busca e filtro por semestre
 let turmas = [];
 async function carregarTurmas(){
@@ -634,6 +748,8 @@ async function carregarTurmas(){
       semestre:`${t.ano_letivo}.${t.semestre_letivo}`}));
     [...new Set(turmas.map(t=>t.semestre))].sort().reverse()
       .forEach(s=>document.getElementById("turmaSemestre").add(new Option(s, s)));
+    turmas.slice().sort((a,b)=>b.semestre.localeCompare(a.semestre) || a.codigo_turma.localeCompare(b.codigo_turma))
+      .forEach(t=>document.getElementById("relTurma").add(new Option(`${t.semestre} · ${t.codigo_turma} · ${t.disciplina}`, t.turma_id)));
     renderTurmas();
   }catch(err){ document.getElementById("turmaBody").innerHTML = `<tr><td colspan="7" class="erro-msg">${esc(err.message)}</td></tr>`; }
 }
@@ -854,19 +970,21 @@ const SITUACAO = {APROVADO:["Aprovado","baixo"], EM_CURSO:["Em curso","neutro"],
 const quando = t => new Date(t.replace(" ","T")+"Z").toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});  // banco grava em UTC
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // quem decidiu (modelo, LLM ou regras), o comentário, os ajustes das regras duras e o aviso se a LLM estava fora do ar
-const origemHtml = r => r.modelo_risco_id
+const origemHtml = r => r.origem==="manual" ? `Alteração manual por ${esc(r.alterada_por)} · regras: ${riskLabel[r.nivel_regras]}`
+  : r.modelo_risco_id
   ? `Modelo treinado (versão ${r.modelo_risco_id}) · chance estimada de evasão: ${Math.round(r.probabilidade*100)}%${r.origem==="llm" ? ` · comentário da LLM (${esc(r.modelo)})` : ""}`
   : r.origem==="llm" ? `Análise da LLM (${esc(r.modelo)}) · regras: ${riskLabel[r.nivel_regras]} · LLM: ${riskLabel[r.nivel_llm]}` : "Calculado só pelas regras";
 const analiseHtml = r => `<div class="analise">
   <div class="origem">${origemHtml(r)}</div>
   ${r.comentario ? `<p>${esc(r.comentario)}</p>` : ""}
+  ${r.justificativa ? `<p>Justificativa: ${esc(r.justificativa)}</p>` : ""}
   ${(r.ajustes||[]).map(t=>`<p class="vazio">Regra dura: ${esc(t)}.</p>`).join("")}
   ${r.aviso ? `<p class="vazio">LLM indisponível; ${r.modelo_risco_id ? "a predição saiu sem comentário" : "valeu o cálculo por regras"} (${esc(r.aviso)}).</p>` : ""}</div>`;
 // a predição gerada vira o risco mostrado no painel e na tabela, sem recarregar a página
 function atualizaRisco(matricula, r){
   const a = alunos.find(x=>x.matricula===matricula);
   if(!a) return;
-  a.risco = r.risco; a.risco_origem = r.modelo_risco_id ? "modelo" : r.origem; a.probabilidade = r.probabilidade;
+  a.risco = r.risco; a.risco_origem = r.modelo_risco_id ? "modelo" : r.origem; a.probabilidade = r.probabilidade;  // manual: sem %
   renderPainel(); renderTable();
 }
 
@@ -892,14 +1010,23 @@ async function mostrarFicha(matricula, el, resultado=null){
       ${evolucaoFicha(a.evolucao, el.clientWidth - (parseFloat(getComputedStyle(el).paddingLeft)*2 || 0))}
       ${tendenciaFicha(a.tendencia)}
       <h4>Histórico de risco</h4>
-      ${perfil!=="aluno" ? `<button class="btn" id="fichaPrever">Gerar predição</button>` : ""}
+      ${perfil!=="aluno" ? `<button class="btn" id="fichaPrever">Gerar predição</button>
+      <details class="alterar"><summary>Alterar o nível manualmente</summary>
+        <form id="fichaAlterar" class="form-grid">
+          <label>Novo nível<select name="nivel" required>
+            ${["baixo","medio","alto"].map(n=>`<option value="${n}" ${n===a.risco?"selected":""}>${riskLabel[n]}</option>`).join("")}</select></label>
+          <label class="largo">Justificativa (obrigatória; o aluno vê)<textarea name="justificativa" rows="3" maxlength="1000" required></textarea></label>
+          <small class="largo vazio">Vale até alguém gerar uma nova predição; o recálculo em lote não a substitui. Frequência abaixo de 75% e histórico curto continuam limitando o nível.</small>
+          <div><button class="btn">Salvar alteração</button></div>
+        </form></details>` : ""}
       ${fatores ? `<div style="margin-top:10px">${fatores.map(f=>`
         <div class="factor"><span>${f.descricao}</span><span class="tag ${f.negativo?"neg":"ok"}">${f.negativo?"Fator de risco":"Regular"}</span></div>`).join("")}</div>` : ""}
       ${resultado ? analiseHtml(resultado) : ""}
       <div style="margin-top:8px">${hist.length ? hist.map(h=>`
         <div class="hist-row"><span>${quando(h.criado_em)}</span>
-          <span><span class="badge ${h.risco}">${comPct(riskLabel[h.risco], h)}</span> <span class="vazio">pontuação ${h.score??"—"} · ${h.modelo_risco_id ? `modelo v${h.modelo_risco_id}` : h.origem==="llm" ? "LLM" : "regras"}</span></span></div>
-        ${h.comentario_predicao ? `<div class="vazio hist-com">${esc(h.comentario_predicao)}</div>` : ""}`).join("")
+          <span><span class="badge ${h.risco}">${comPct(riskLabel[h.risco], h)}</span> <span class="vazio">pontuação ${h.score??"—"} · ${h.origem==="manual" ? `alteração manual${h.alterada_por ? ` por ${esc(h.alterada_por)}` : ""}` : h.modelo_risco_id ? `modelo v${h.modelo_risco_id}` : h.origem==="llm" ? "LLM" : "regras"}</span></span></div>
+        ${h.comentario_predicao ? `<div class="vazio hist-com">${esc(h.comentario_predicao)}</div>` : ""}
+        ${h.justificativa ? `<div class="vazio hist-com">Justificativa: ${esc(h.justificativa)}</div>` : ""}`).join("")
         : `<p class="vazio">Nenhuma predição gerada ainda.</p>`}</div>
       ${fbs ? `<h4>Feedbacks do aluno</h4>${feedbacksHtml(fbs, "O aluno ainda não enviou nenhum feedback.")}` : ""}
       ${semestres.map(sem=>`
@@ -918,6 +1045,16 @@ async function mostrarFicha(matricula, el, resultado=null){
       prever.disabled = true; prever.textContent = "Gerando…";
       try{ const r = await api(`/api/alunos/${matricula}/predicao`,{method:"POST"}); atualizaRisco(matricula, r); mostrarFicha(matricula, el, r); }
       catch(err){ prever.disabled = false; prever.textContent = "Gerar predição"; prever.insertAdjacentHTML("afterend", `<p class="erro-msg">${err.message}</p>`); }
+    });
+    const alterar = el.querySelector("#fichaAlterar");
+    if(alterar) alterar.addEventListener("submit", async e=>{
+      e.preventDefault();
+      const botao = alterar.querySelector("button"), dados = Object.fromEntries(new FormData(alterar));
+      botao.disabled = true;
+      alterar.querySelector(".erro-msg")?.remove();
+      try{ const r = await api(`/api/alunos/${matricula}/predicao/alteracao`,{json:dados});
+           atualizaRisco(matricula, r); mostrarFicha(matricula, el, r); }
+      catch(err){ botao.disabled = false; alterar.insertAdjacentHTML("beforeend", `<p class="erro-msg largo">${err.message}</p>`); }
     });
   }catch(err){ el.innerHTML = `<p class="erro-msg">${err.message}</p>`; }
 }
@@ -1382,7 +1519,7 @@ Promise.all([api("/api/sessao"), api("/api/alunos")]).then(([eu, lista])=>{
     minhaMatricula = lista[0].matricula;
     mostrarFicha(minhaMatricula, document.getElementById("minhaFicha")); mostrarFeedbacks();
   }else{ carregarTurmas(); renderDescritivaPainel(); }
-  if(perfil==="secretaria") acompanharRecalculo();  // retoma o andamento se já houver um recálculo rodando
+  if(perfil==="secretaria"){ acompanharRecalculo(); carregarPesos(); carregarNotificacoes(); }  // retoma o recálculo se já estiver rodando
 });
 ["searchInput","filterTurma","filterRisco"].forEach(id=>{
   document.getElementById(id).addEventListener("input",renderTable);

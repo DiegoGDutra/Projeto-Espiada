@@ -47,7 +47,8 @@ assert recusa("INSERT INTO predicao_ia (matricula_curso_id, nivel_risco, alterad
 assert recusa("INSERT INTO feedback (aluno_id, alvo) VALUES (1, 'professor')"), "feedback só de curso/instituição"
 assert con.execute("SELECT DISTINCT origem FROM predicao_ia").fetchall()[0]["origem"] == "regras", "origem padrão é regras"
 assert recusa("INSERT INTO predicao_ia (matricula_curso_id, nivel_risco, origem) VALUES (1, 'alto', 'chute')"), \
-    "origem só regras ou llm"
+    "origem só regras, llm ou manual"
+assert recusa("INSERT INTO predicao_ia (matricula_curso_id, nivel_risco, origem) VALUES (1, 'alto', 'manual')"),     "alteração manual sem quem alterou"
 con.execute("""INSERT INTO predicao_ia (matricula_curso_id, nivel_risco, origem, modelo, entrada_hash, detalhes)
                VALUES (1, 'alto', 'llm', 'qwen3:4b', 'abc', '{}')""")
 

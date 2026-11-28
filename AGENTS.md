@@ -52,6 +52,10 @@ docker compose exec web python testes/teste_estatistica.py  # ~20 s
 - A LLM não recebe nome, matrícula, endereço nem outro identificador; o contexto é montado em `entrada_llm()`.
 - Regras duras valem acima do modelo e da LLM: frequência < 75% força "alto"; menos de 8 registros limita a "médio". Com modelo treinado, a LLM só comenta; sem ele, só se afasta 1 nível das regras.
 - Predições nunca são sobrescritas: cada cálculo é uma linha nova em `predicao_ia`.
+- Alteração manual (`predicao.alterar`): linha nova com `origem = 'manual'`, justificativa obrigatória, só secretaria ou professor da turma. Vale até a próxima predição pedida na ficha; o recálculo em lote nunca a substitui; as regras duras continuam acima dela. O aluno não recebe `alterada_por`.
+- Pesos das regras ficam em `pesos_regras` (0 a 5), com cache em `predicao.pesos()` que zera ao salvar. Cortes de nível e regras duras são fixos.
+- Aviso de alto risco (`app/models/notificacao.py`): Telegram só com `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID`; a mensagem leva matrícula e período, nunca o nome; o mesmo aluno não é avisado de novo em 24 h; falha no envio não derruba a predição. `usar_esquema_de_teste()` apaga as variáveis do Telegram: teste nenhum manda mensagem de verdade (simule trocando `notificacao.enviar`).
+- Relatórios (`app/models/relatorio.py`): professor só as próprias turmas e alunos; aluno só o próprio, sem a porcentagem.
 - Mudou o `PROMPT` em `app/models/llm.py`? Incremente `PROMPT_VERSAO`.
 
 ## Convenções de código

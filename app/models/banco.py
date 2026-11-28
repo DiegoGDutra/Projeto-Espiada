@@ -54,8 +54,11 @@ def criar_banco():
 
 
 def usar_esquema_de_teste(nome):
-    """Os testes rodam num esquema próprio, recriado vazio: os dados de verdade (esquema public) ficam intactos."""
+    """Os testes rodam num esquema próprio, recriado vazio: os dados de verdade (esquema public) ficam intactos.
+    Também desligam o Telegram: teste nenhum manda aviso de verdade (o teste_api simula o envio)."""
     global ESQUEMA, _pool
+    os.environ.pop("TELEGRAM_TOKEN", None)
+    os.environ.pop("TELEGRAM_CHAT_ID", None)
     ESQUEMA = nome
     if _pool is not None:  # o pool aberto ainda aponta para o esquema anterior
         _pool.close()

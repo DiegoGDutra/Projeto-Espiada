@@ -19,6 +19,8 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
       OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-120}
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}  # avisos de alto risco; vazio = desligado
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
     extra_hosts:
       - "host.docker.internal:host-gateway"  # faz esse nome funcionar também no Docker do Linux
     ports:

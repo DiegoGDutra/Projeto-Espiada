@@ -66,10 +66,21 @@ def gerar_predicao(matricula):
     return jsonify({"matricula": matricula} | predicao.analisar(matricula, aluno)), 201
 
 
+@bp.post("/api/alunos/<matricula>/predicao/alteracao")
+def alterar_predicao(matricula):
+    """Alteração manual do nível, com justificativa. Professor só alcança alunos das próprias turmas (aluno_visivel)."""
+    exige("professor", "secretaria")
+    aluno = aluno_visivel(matricula)
+    dados = ler_json("nivel", "justificativa")
+    resultado = predicao.alterar(matricula, aluno, dados["nivel"], dados["justificativa"], session["login"])
+    return jsonify({"matricula": matricula} | resultado), 201
+
+
 @bp.get("/api/alunos/<matricula>/predicao")
 def historico_predicao(matricula):
     aluno_visivel(matricula)
     linhas = predicao.historico(matricula)
     if session["perfil"] == "aluno":  # o aluno não vê a porcentagem (ver _com_risco)
-        linhas = [{c: v for c, v in linha.items() if c != "probabilidade"} for linha in linhas]
+        # nem quem alterou manualmente (login da equipe); a justificativa ele vê (revisão, art. 20 da LGPD)
+        linhas = [{c: v for c, v in linha.items() if c not in ("probabilidade", "alterada_por")} for linha in linhas]
     return jsonify(linhas)

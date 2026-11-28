@@ -3,10 +3,10 @@ Só a secretaria dispara. Também existe como comando de terminal:  flask --app 
 import threading
 
 import click
-from flask import Blueprint, abort, jsonify, request
+from flask import Blueprint, abort, jsonify, request, session
 
-from controllers.comum import exige
-from models import avaliacao, llm, predicao, treino
+from controllers.comum import exige, ler_json
+from models import avaliacao, llm, notificacao, predicao, treino
 from models.banco import ErroModelo, criar_banco
 
 bp = Blueprint("predicoes", __name__, cli_group=None)  # cli_group=None: o comando fica "flask recalcular-predicoes"
@@ -45,6 +45,38 @@ def recalcular():
 def andamento_do_recalculo():
     exige("secretaria")
     return jsonify(dict(andamento))
+
+
+@bp.get("/api/config/pesos")
+def pesos():
+    exige("secretaria")
+    return jsonify(predicao.listar_pesos())
+
+
+@bp.put("/api/config/pesos")
+def salvar_pesos():
+    """Corpo {regra: peso}. Vale para as próximas predições; o recálculo em lote aplica a todos."""
+    exige("secretaria")
+    return jsonify(predicao.salvar_pesos(ler_json(), session["login"]))
+
+
+@bp.get("/api/config/notificacoes")
+def notificacoes():
+    exige("secretaria")
+    return jsonify(notificacao.resumo())
+
+
+@bp.post("/api/config/notificacoes/teste")
+def testar_notificacao():
+    """Manda uma mensagem de teste, para conferir o token e o chat."""
+    exige("secretaria")
+    if not notificacao.configurada():
+        abort(400, "defina TELEGRAM_TOKEN e TELEGRAM_CHAT_ID no .env e reinicie o sistema")
+    try:
+        notificacao.enviar("Espiada: mensagem de teste dos avisos de alto risco.")
+    except Exception as e:
+        abort(502, f"o Telegram não aceitou a mensagem: {e}")
+    return jsonify({"enviada": True})
 
 
 @bp.get("/api/avaliacao")

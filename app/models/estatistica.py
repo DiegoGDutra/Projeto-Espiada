@@ -459,11 +459,21 @@ def exportar_csv(nome, filtros, usuario):
     """CSV da tabela pedida, com ponto e vírgula e BOM para abrir certo no Excel."""
     if nome not in TABELAS:
         raise ErroModelo(404, "tabela de estatística não encontrada")
-    linhas = _tabela(nome, filtros, usuario)
+    return csv_de(_tabela(nome, filtros, usuario))
+
+
+def csv_de(linhas, colunas=None, resumo=()):
+    """CSV com ponto e vírgula e BOM, para abrir certo no Excel. colunas: [(chave, título)]; sem elas, usa as chaves
+    da primeira linha. resumo: pares (rótulo, valor) escritos antes da tabela, separados por uma linha em branco."""
     saida = io.StringIO()
     escritor = csv.writer(saida, delimiter=";", lineterminator="\r\n")
-    if linhas:
-        colunas = list(linhas[0])
-        escritor.writerow(colunas)
-        escritor.writerows([_celula(l.get(c)) for c in colunas] for l in linhas)
+    for rotulo, valor in resumo:
+        escritor.writerow([rotulo, _celula(valor)])
+    if resumo:
+        escritor.writerow([])
+    if colunas is None and linhas:
+        colunas = [(c, c) for c in linhas[0]]
+    if colunas:
+        escritor.writerow([titulo for _, titulo in colunas])
+        escritor.writerows([_celula(l.get(c)) for c, _ in colunas] for l in linhas)
     return "﻿" + saida.getvalue()

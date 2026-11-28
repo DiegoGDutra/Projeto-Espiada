@@ -8,7 +8,7 @@ Sem LLM disponível, a predição fica marcada com origem 'regras'. O funcioname
 import hashlib
 import json
 
-from models import alunos, llm, modelo_risco
+from models import alunos, llm, modelo_risco, notificacao
 from models.banco import ErroModelo, consultar, transacao
 
 NIVEIS = ("baixo", "medio", "alto")
@@ -19,7 +19,7 @@ HISTORICO_MINIMO = 8     # registros acadêmicos mínimos para o aluno poder ser
 LLM_PASSO_MAXIMO = 1     # quantos níveis a LLM pode se afastar do nível das regras (2 = sem limite)
 FALHAS_SEGUIDAS_MAX = 3  # no recálculo em lote, a LLM falhar tantas vezes seguidas interrompe tudo
 
-# pesos fixos (os do readme); ainda não são configuráveis
+# (campo, regra, peso padrão, descrição). O peso em uso vem da tabela pesos_regras (aba Config.); o daqui é o padrão.
 REGRAS = [
     ("freq", lambda v: v < FREQ_CORTE, 2, f"Frequência abaixo de {FREQ_CORTE}%"),
     ("nota", lambda v: v < 60, 2, "Nota média abaixo de 60"),
@@ -27,6 +27,49 @@ REGRAS = [
     ("reclamacoes", lambda v: v > 0, 1, "Reclamações no feedback"),
     ("distancia", lambda v: v > 30, 1, "Mora a mais de 30 km do campus"),
 ]
+
+
+PESO_MAXIMO = 5
+_pesos = None  # cache dos pesos do banco: calcular_risco roda para 5000 alunos; zera ao salvar (app de um processo só)
+
+
+def pesos():
+    global _pesos
+    if _pesos is None:
+        _pesos = {linha["regra"]: linha["peso"] for linha in consultar("SELECT regra, peso FROM pesos_regras")}
+    return _pesos
+
+
+def listar_pesos():
+    linhas = {linha["regra"]: linha for linha in consultar("SELECT * FROM pesos_regras")}
+    return [{"regra": campo, "descricao": descricao, "padrao": padrao, "peso": linhas.get(campo, {}).get("peso", padrao),
+             "alterado_por": linhas.get(campo, {}).get("alterado_por"),
+             "alterado_em": linhas.get(campo, {}).get("alterado_em")}
+            for campo, _, padrao, descricao in REGRAS]
+
+
+def salvar_pesos(novos, login):
+    """novos: {regra: peso inteiro de 0 a PESO_MAXIMO}. Só a secretaria (quem chama confere). Os cortes de nível
+    (4 pontos = alto, 2 = médio) e as regras duras não mudam."""
+    global _pesos
+    validas = {campo for campo, *_ in REGRAS}
+    if not isinstance(novos, dict) or not novos:
+        raise ErroModelo(400, "envie os pesos como {regra: peso}")
+    for regra, peso in novos.items():
+        if regra not in validas:
+            raise ErroModelo(400, f"regra desconhecida: {regra}")
+        if type(peso) is not int or not 0 <= peso <= PESO_MAXIMO:
+            raise ErroModelo(400, f"peso de {regra} deve ser um inteiro de 0 a {PESO_MAXIMO}")
+    with transacao() as con:
+        for regra, peso in novos.items():
+            con.execute("""
+                INSERT INTO pesos_regras (regra, peso, alterado_por, alterado_em)
+                VALUES (%s, %s, %s, to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS'))
+                ON CONFLICT (regra) DO UPDATE
+                   SET peso = EXCLUDED.peso, alterado_por = EXCLUDED.alterado_por, alterado_em = EXCLUDED.alterado_em""",
+                        (regra, peso, login))
+    _pesos = None
+    return listar_pesos()
 
 
 # ---------- regras ----------
@@ -59,7 +102,9 @@ def aplicar_regras_duras(aluno, nivel):
 
 def calcular_risco(aluno):
     score, fatores = 0, []
-    for campo, ruim, peso, descricao in REGRAS:
+    atuais = pesos()
+    for campo, ruim, padrao, descricao in REGRAS:
+        peso = atuais.get(campo, padrao)
         if aluno[campo] is None:
             continue  # sem dado, não conta nem a favor nem contra
         negativo = ruim(aluno[campo])
@@ -130,11 +175,12 @@ def _decidir(aluno, base, nivel_llm):
     return aplicar_regras_duras(aluno, NIVEIS[indice])
 
 
-def analisar(matricula, aluno, forcar=True):
+def analisar(matricula, aluno, forcar=True, avisar=True):
     """Gera e guarda a predição do aluno. aluno: o resumo de alunos.buscar(). Com modelo treinado, ele define o nível
     e a chance de evasão, e a LLM só escreve o comentário. Se a LLM falhar, guarda o cálculo sem comentário e devolve
     o motivo em "aviso". forcar=False reaproveita a última predição da LLM quando a entrada não mudou (é o que o
-    recálculo em lote usa); o botão de gerar predição força."""
+    recálculo em lote usa); o botão de gerar predição força. avisar=False deixa o aviso de alto risco para quem chamou
+    (o lote manda um aviso só no fim)."""
     base = calcular_risco(aluno)
     previsao = modelo_risco.prever([matricula]).get(matricula)
     risco, ajustes = aplicar_regras_duras(aluno, previsao["nivel"]) if previsao else (base["risco"], base["ajustes"])
@@ -160,19 +206,58 @@ def analisar(matricula, aluno, forcar=True):
         resultado.update(comentario=opiniao["comentario"], origem="llm", modelo=opiniao["modelo"],
                          nivel_llm=opiniao["nivel"])
     salvar(matricula, resultado, entrada if resultado["origem"] == "llm" else None)
+    if avisar and resultado["risco"] == "alto":
+        notificacao.avisar_altos([matricula])
+    return resultado
+
+
+JUSTIFICATIVA_MAX = 1000
+
+
+def alterar(matricula, aluno, nivel, justificativa, login):
+    """Alteração manual do nível (secretaria ou professor da turma; quem chama confere o acesso). Vira uma linha nova
+    com origem 'manual', que vale até alguém gerar outra predição. As regras duras continuam valendo: um nível fora
+    do piso e do teto delas é recusado."""
+    if nivel not in NIVEIS:
+        raise ErroModelo(400, "nível inválido: use baixo, medio ou alto")
+    justificativa = (justificativa or "").strip() if isinstance(justificativa, str) else ""
+    if not justificativa:
+        raise ErroModelo(400, "a justificativa é obrigatória")
+    if len(justificativa) > JUSTIFICATIVA_MAX:
+        raise ErroModelo(400, f"a justificativa passa de {JUSTIFICATIVA_MAX} caracteres")
+    final, ajustes = aplicar_regras_duras(aluno, nivel)
+    if final != nivel:
+        raise ErroModelo(400, f"regra dura impede o nível {ROTULO[nivel]}: {ajustes[0]}")
+    base = calcular_risco(aluno)
+    resultado = {"risco": nivel, "score": base["score"], "fatores": base["fatores"], "ajustes": [],
+                 "comentario": None, "origem": "manual", "modelo": None, "nivel_regras": base["risco"],
+                 "nivel_llm": None, "probabilidade": None, "modelo_risco_id": None,
+                 "alterada_por": login, "justificativa": justificativa}
+    salvar(matricula, resultado)
+    if nivel == "alto":
+        notificacao.avisar_altos([matricula])
     return resultado
 
 
 def recalcular_todos(forcar=False, ao_progredir=None):
     """Analisa todos os alunos. Quem não mudou desde a última análise da LLM é pulado (a não ser com forcar).
+    Quem teve o nível alterado manualmente é sempre pulado: só uma predição pedida na ficha substitui a alteração.
     Confere o Ollama antes de começar (503 se estiver fora) e para se a LLM falhar várias vezes seguidas.
     ao_progredir(resumo) é chamada a cada aluno, para mostrar o andamento."""
     llm.verificar()
     todos = alunos.listar({"perfil": "secretaria"})
+    manuais = {m for m, linha in ultimas_por_aluno().items() if linha["origem"] == "manual"}
     resumo = {"total": len(todos), "feitos": 0, "puladas": 0, "falhas": 0, "interrompido": False}
-    seguidas = 0
+    seguidas, altos = 0, []
     for aluno in todos:
-        resultado = analisar(aluno["matricula"], aluno, forcar=forcar)
+        if aluno["matricula"] in manuais:
+            resumo["puladas"] += 1
+            if ao_progredir:
+                ao_progredir(dict(resumo))
+            continue
+        resultado = analisar(aluno["matricula"], aluno, forcar=forcar, avisar=False)
+        if resultado["risco"] == "alto":
+            altos.append(aluno["matricula"])
         if resultado.get("reaproveitada"):
             resumo["puladas"] += 1
         elif resultado.get("aviso"):
@@ -186,6 +271,7 @@ def recalcular_todos(forcar=False, ao_progredir=None):
         if seguidas >= FALHAS_SEGUIDAS_MAX:
             resumo["interrompido"] = True
             break
+    resumo["avisados"] = notificacao.avisar_altos(altos)  # um aviso só, no fim, com quem ainda não foi avisado em 24 h
     return resumo
 
 
@@ -197,14 +283,15 @@ def salvar(matricula, resultado, entrada_hash=None):
                           ensure_ascii=False)
     with transacao() as con:
         con.execute("""
-            INSERT INTO predicao_ia (matricula_curso_id, nivel_risco, score, comentario_predicao,
-                                     origem, modelo, entrada_hash, detalhes, probabilidade, modelo_risco_id)
-            SELECT matricula_curso_id, %s, %s, %s, %s, %s, %s, %s, %s, %s
+            INSERT INTO predicao_ia (matricula_curso_id, nivel_risco, score, comentario_predicao, origem, modelo,
+                                     entrada_hash, detalhes, probabilidade, modelo_risco_id, alterada_por, justificativa)
+            SELECT matricula_curso_id, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
               FROM matriculas_curso JOIN alunos USING (aluno_id)
              WHERE codigo_academico = %s""",
                     (resultado["risco"], resultado["score"], resultado.get("comentario"),
                      resultado.get("origem", "regras"), resultado.get("modelo"), entrada_hash, detalhes,
-                     resultado.get("probabilidade"), resultado.get("modelo_risco_id"), matricula))
+                     resultado.get("probabilidade"), resultado.get("modelo_risco_id"),
+                     resultado.get("alterada_por"), resultado.get("justificativa"), matricula))
 
 
 def _linhas(matricula, limite=None):  # None = sem limite (LIMIT NULL)
@@ -241,8 +328,12 @@ def ultimas_por_aluno():
 
 
 def risco_atual(aluno, ultima_predicao, previsao=None):
-    """Risco que as telas mostram: o do modelo treinado (com as regras duras); sem modelo, o da última predição
-    guardada; sem nenhuma, o calculado pelas regras. previsao: item de modelo_risco.prever()."""
+    """Risco que as telas mostram: a alteração manual, se for a última predição; senão o do modelo treinado (com as
+    regras duras); sem modelo, o da última predição guardada; sem nenhuma, o calculado pelas regras.
+    previsao: item de modelo_risco.prever()."""
+    if ultima_predicao and ultima_predicao["origem"] == "manual":
+        return {"risco": aplicar_regras_duras(aluno, ultima_predicao["risco"])[0], "risco_origem": "manual",
+                "probabilidade": None}
     if previsao:
         return {"risco": aplicar_regras_duras(aluno, previsao["nivel"])[0], "risco_origem": "modelo",
                 "probabilidade": previsao["probabilidade"]}
@@ -258,4 +349,5 @@ def _como_resultado(linha):
             "ajustes": detalhes.get("ajustes", []), "comentario": linha["comentario_predicao"],
             "origem": linha["origem"], "modelo": linha["modelo"], "nivel_regras": detalhes.get("nivel_regras"),
             "nivel_llm": detalhes.get("nivel_llm"), "probabilidade": linha["probabilidade"],
-            "modelo_risco_id": linha["modelo_risco_id"]}
+            "modelo_risco_id": linha["modelo_risco_id"], "alterada_por": linha["alterada_por"],
+            "justificativa": linha["justificativa"]}
