@@ -4,152 +4,62 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Espiada — Sobre, Termos e Privacidade</title>
-  <link rel="stylesheet" href="/static/fontes/inter.css">
+  <link rel="stylesheet" href="/static/design/styles.css">
+  <script src="/static/design/tema.js"></script>
+<script src="/static/design/clique.js" defer></script>
   <style>
-    :root {
-      --navy-900: #141B4D;
-      --navy-800: #1D2766;
-      --accent: #E8592C;
-      --border: #E3E5EF;
-      --text: #1B1E2E;
-      --text-soft: #6A6F87;
-      --bg: #F8F9FC;
-      --card-bg: #FFFFFF;
-      --font: 'Inter', system-ui, sans-serif;
-    }
+    /* Cores, fonte e raios vêm de /static/design. Regras: design.md */
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: var(--font);
-      color: var(--text);
-      background: var(--bg);
-      line-height: 1.6;
-      padding: 40px 16px;
-    }
+    body { padding: 40px 16px; line-height: 1.65; }
     .container {
       max-width: 860px;
       margin: 0 auto;
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
+      background: var(--surface-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-2xl);
       padding: 40px;
-      box-shadow: 0 2px 14px rgba(20, 27, 77, 0.06);
     }
-    header {
-      margin-bottom: 24px;
-    }
-    header h1 {
-      font-size: 28px;
-      font-weight: 800;
-      color: var(--navy-900);
-      margin-bottom: 8px;
-    }
-    header p {
-      font-size: 14px;
-      color: var(--text-soft);
-    }
-    .voltar {
-      display: inline-block;
-      font-size: 13px;
-      margin-bottom: 16px;
-    }
-    [role="tablist"] {
-      display: flex;
-      gap: 4px;
-      border-bottom: 1px solid var(--border);
-      margin-bottom: 32px;
-      overflow-x: auto;
-    }
+    header { margin-bottom: 24px; }
+    header h1 { font: var(--type-h2); color: var(--text-brand); margin-bottom: 8px; }
+    header p { font-size: 14px; color: var(--text-muted); }
+    .voltar { display: inline-block; font-size: 13px; margin-bottom: 16px; }
+    [role="tablist"] { display: flex; gap: 6px; margin: 0 -4px 32px; padding: 4px; overflow-x: auto; }
     [role="tab"] {
-      font: inherit;
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text-soft);
-      background: none;
+      flex: none;
+      min-height: 40px;
+      padding: 0 14px;
       border: none;
-      border-bottom: 3px solid transparent;
-      padding: 10px 14px;
+      border-radius: var(--radius-pill);
+      background: var(--surface-sunken);
+      font: var(--weight-regular) 13px/1 var(--font-sans);
+      color: var(--text-muted);
       cursor: pointer;
       white-space: nowrap;
     }
-    [role="tab"]:hover { color: var(--navy-800); }
-    [role="tab"][aria-selected="true"] {
-      color: var(--navy-900);
-      border-bottom-color: var(--accent);
-    }
-    [role="tab"]:focus-visible {
-      outline: 2px solid var(--navy-800);
-      outline-offset: -2px;
-    }
-    section {
-      margin-bottom: 28px;
-    }
-    h2 {
-      font-size: 20px;
-      font-weight: 800;
-      color: var(--navy-900);
-      margin-bottom: 16px;
-    }
-    h3 {
-      font-size: 16px;
-      font-weight: 700;
-      color: var(--navy-800);
-      margin-bottom: 10px;
-    }
-    p, ul, table {
-      font-size: 15px;
-      color: var(--text);
-      margin-bottom: 12px;
-    }
-    ul {
-      padding-left: 20px;
-    }
-    li {
-      margin-bottom: 6px;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    th, td {
-      text-align: left;
-      padding: 8px 10px;
-      border-bottom: 1px solid var(--border);
-      vertical-align: top;
-    }
-    th {
-      font-size: 13px;
-      color: var(--text-soft);
-      font-weight: 600;
-    }
-    .tabela { overflow-x: auto; }
-    .aviso {
-      background: var(--bg);
-      border-left: 3px solid var(--accent);
-      padding: 12px 16px;
-      border-radius: 4px;
-    }
-    .placeholder {
-      background: #FFF4E5;
-      color: #9A3E00;
-      padding: 2px 6px;
-      border-radius: 4px;
-      font-size: 14px;
-      font-weight: 500;
-    }
-    footer {
-      padding-top: 20px;
-      margin-top: 40px;
-      font-size: 13px;
-      color: var(--text-soft);
-      text-align: center;
-    }
-    a {
-      color: var(--navy-800);
-      text-decoration: underline;
-    }
-    @media (max-width: 600px) {
+    [role="tab"]:hover { color: var(--text-strong); }
+    [role="tab"][aria-selected="true"] { background: var(--action-primary); color: var(--action-primary-text); font-weight: var(--weight-medium); }
+    section { margin-bottom: 28px; }
+    h2 { font: var(--weight-medium) 20px/1.35 var(--font-sans); color: var(--text-strong); margin-bottom: 16px; }
+    h3 { font: var(--type-panel-title); color: var(--text-strong); margin-bottom: 10px; }
+    strong { font-weight: var(--weight-medium); color: var(--text-strong); }
+    p, ul, table { font-size: 14px; color: var(--text-body); margin-bottom: 12px; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 0; }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+    td { overflow-wrap: anywhere; }
+    tr:last-child > * { border-bottom: none; }
+    th { font-size: 13px; color: var(--text-muted); font-weight: var(--weight-regular); }
+    .tabela { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); margin-bottom: 12px; }
+    .aviso { background: var(--status-info-soft); color: var(--text-body); padding: 12px 16px; border-radius: var(--radius-card); }
+    .placeholder { background: var(--status-attention-soft); color: var(--status-attention-text); padding: 2px 6px; border-radius: var(--radius-xs); }
+    footer { padding-top: 20px; margin-top: 40px; font-size: 12px; color: var(--text-muted); text-align: center; }
+    footer p { font-size: inherit; color: inherit; }
+    a { text-decoration: underline; }
+    @media (max-width: 767px) {
       body { padding: 16px; }
-      .container { padding: 24px 16px; }
+      .container { padding: 24px 16px; border-radius: var(--radius-panel); }
+      [role="tab"] { min-height: 44px; }
     }
   </style>
 </head>
@@ -158,7 +68,7 @@
     <a class="voltar" href="/">← Voltar ao sistema</a>
     <header>
       <h1>Espiada — SIMPA</h1>
-      <p>Sobre o projeto, termos de uso, privacidade e cookies · Última atualização: 23/11/2026</p>
+      <p>Sobre o projeto, termos de uso, privacidade e cookies · Última atualização: 30/11/2026</p>
     </header>
 
     <nav role="tablist" aria-label="Seções">
@@ -185,6 +95,7 @@
             <tr><th>Versão</th><td>Em desenvolvimento</td></tr>
             <tr><th>Ano / semestre</th><td>2026/2</td></tr>
             <tr><th>Tecnologias</th><td>Python com Flask, PostgreSQL, Docker, HTML, CSS e JavaScript; arquitetura MVC</td></tr>
+            <tr><th>Design</th><td>Design system próprio: fonte Poppins, ícones Lucide, tema claro e escuro, menu em gaveta e barra inferior no celular</td></tr>
             <tr><th>Dados</th><td>Dataset sintético: 5000 alunos e 450 docentes de Engenharia de Software, semestres 2023-1 a 2026-2</td></tr>
             <tr><th>Estatística</th><td>Medidas descritivas, histogramas, boxplots, intervalos de confiança, qui-quadrado, correlação, testes t de Welch, Mann-Whitney e McNemar, com correção de Holm; contas próprias em Python, sem biblioteca estatística</td></tr>
             <tr><th>Relatórios e avisos</th><td>Relatórios por curso, turma e aluno em CSV e PDF; aviso de alto risco à coordenação pelo Telegram (opcional), sem repetir o aluno em 24 h</td></tr>
@@ -196,7 +107,8 @@
       <section>
         <h3>Créditos e licenças de terceiros</h3>
         <ul>
-          <li>Fonte <strong>Inter</strong>, de The Inter Project Authors, sob a SIL Open Font License 1.1 (<a href="/static/fontes/OFL.txt">licença</a>).</li>
+          <li>Fonte <strong>Poppins</strong>, de The Poppins Project Authors, sob a SIL Open Font License 1.1 (<a href="/static/design/OFL-Poppins.txt">licença</a>).</li>
+          <li>Ícones <strong>Lucide</strong>, sob a licença ISC (<a href="/static/design/LICENSE-Lucide.txt">licença</a>).</li>
           <li><strong>Flask</strong>, sob a licença BSD-3-Clause.</li>
         </ul>
       </section>
@@ -365,6 +277,7 @@
           <li><strong>Proteções:</strong> não pode ser lido por scripts da página (<code>HttpOnly</code>) e não é enviado em pedidos vindos de outros sites (<code>SameSite=Strict</code>).</li>
         </ul>
         <p>Como esse cookie é indispensável para o serviço que você solicitou, ele não depende de consentimento. Se você bloqueá-lo no navegador, não será possível fazer login.</p>
+        <p>Se você trocar o modo escuro, essa preferência fica guardada só no seu navegador (<code>localStorage</code>, chave <code>tema</code>). Ela não identifica você e não é enviada ao servidor.</p>
         <p>Não usamos cookies de análise, publicidade ou rastreamento, nem cookies de terceiros. As fontes e demais arquivos das páginas são servidos pelo próprio sistema, sem contato com serviços externos.</p>
       </section>
     </div>

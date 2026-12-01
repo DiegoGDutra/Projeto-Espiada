@@ -79,8 +79,6 @@ def alterar_predicao(matricula):
 @bp.get("/api/alunos/<matricula>/predicao")
 def historico_predicao(matricula):
     aluno_visivel(matricula)
-    linhas = predicao.historico(matricula)
     if session["perfil"] == "aluno":  # o aluno não vê a porcentagem (ver _com_risco)
-        # nem quem alterou manualmente (login da equipe); a justificativa ele vê (revisão, art. 20 da LGPD)
-        linhas = [{c: v for c, v in linha.items() if c not in ("probabilidade", "alterada_por")} for linha in linhas]
-    return jsonify(linhas)
+        return jsonify(predicao.historico_do_aluno(matricula))
+    return jsonify(predicao.historico(matricula))

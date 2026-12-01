@@ -15,3 +15,6 @@ __pycache__/
 
 # Graphify output
 graphify-out/
+
+# Material de origem do design (as regras estao no design.md)
+docs/design-system/

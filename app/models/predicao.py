@@ -136,10 +136,10 @@ def _por_semestre(matricula):
              "reprovacoes": s["reprovacoes"]} for sem, s in sorted(semestres.items())]
 
 
-def entrada_llm(aluno, base, estatistica=None):
+def entrada_llm(aluno, base, nivel_modelo=None):
     """Contexto enviado à LLM. Anonimizado: sem nome, matrícula, endereço ou outro identificador; só indicadores,
     resumo por semestre, comentários do aluno (texto livre, tratado como dado), a pré-análise das regras e, se houver
-    modelo treinado, o nível e a chance de evasão que ele calculou."""
+    modelo treinado, o nível que ele definiu. A chance de evasão nunca entra: o aluno lê o comentário e não pode vê-la."""
     contexto = {
         "periodo_atual": aluno["periodo"],
         "indicadores": {
@@ -155,14 +155,16 @@ def entrada_llm(aluno, base, estatistica=None):
             "fatores_negativos": [f["descricao"] for f in base["fatores"] if f["negativo"]],
         },
     }
-    if estatistica:
-        contexto["modelo_estatistico"] = estatistica
+    if nivel_modelo:
+        contexto["modelo_estatistico"] = {"nivel": nivel_modelo}
     return contexto
 
 
-def hash_entrada(contexto):
-    """Resumo da entrada, com modelo e versão do prompt. Igual ao da última predição = nada mudou."""
-    bruto = json.dumps({"modelo": llm.MODELO, "prompt": llm.PROMPT_VERSAO, "contexto": contexto},
+def hash_entrada(contexto, previsao=None):
+    """Resumo da entrada, com modelo, versão do prompt e a previsão do modelo treinado (que fica fora do contexto da
+    LLM, mas muda a predição guardada). Igual ao da última predição = nada mudou."""
+    bruto = json.dumps({"modelo": llm.MODELO, "prompt": llm.PROMPT_VERSAO, "contexto": contexto,
+                        "previsao": previsao and [previsao["modelo_id"], round(previsao["probabilidade"] * 100)]},
                        sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(bruto.encode("utf-8")).hexdigest()
 
@@ -184,9 +186,8 @@ def analisar(matricula, aluno, forcar=True, avisar=True):
     base = calcular_risco(aluno)
     previsao = modelo_risco.prever([matricula]).get(matricula)
     risco, ajustes = aplicar_regras_duras(aluno, previsao["nivel"]) if previsao else (base["risco"], base["ajustes"])
-    contexto = entrada_llm(aluno, base, previsao and {
-        "nivel": risco, "chance_de_evasao_percentual": round(previsao["probabilidade"] * 100)})
-    entrada = hash_entrada(contexto)
+    contexto = entrada_llm(aluno, base, previsao and risco)
+    entrada = hash_entrada(contexto, previsao)
     anterior = ultima(matricula)
     if not forcar and anterior and anterior["origem"] == "llm" and anterior["entrada_hash"] == entrada:
         return _como_resultado(anterior) | {"reaproveitada": True}
@@ -204,7 +205,7 @@ def analisar(matricula, aluno, forcar=True, avisar=True):
             risco, novos = _decidir(aluno, base, opiniao["nivel"])
             resultado.update(risco=risco, ajustes=list(dict.fromkeys(base["ajustes"] + novos)))
         resultado.update(comentario=opiniao["comentario"], origem="llm", modelo=opiniao["modelo"],
-                         nivel_llm=opiniao["nivel"])
+                         nivel_llm=opiniao["nivel"], prompt_versao=llm.PROMPT_VERSAO)
     salvar(matricula, resultado, entrada if resultado["origem"] == "llm" else None)
     if avisar and resultado["risco"] == "alto":
         notificacao.avisar_altos([matricula])
@@ -279,7 +280,7 @@ def recalcular_todos(forcar=False, ao_progredir=None):
 
 def salvar(matricula, resultado, entrada_hash=None):
     """Cada cálculo vira uma linha nova no histórico (nada é sobrescrito)."""
-    detalhes = json.dumps({c: resultado.get(c) for c in ("fatores", "ajustes", "nivel_regras", "nivel_llm")},
+    detalhes = json.dumps({c: resultado.get(c) for c in ("fatores", "ajustes", "nivel_regras", "nivel_llm", "prompt_versao")},
                           ensure_ascii=False)
     with transacao() as con:
         con.execute("""
@@ -308,6 +309,17 @@ def _linhas(matricula, limite=None):  # None = sem limite (LIMIT NULL)
 
 def historico(matricula):
     return [{c: v for c, v in linha.items() if c != "entrada_hash"} for linha in _linhas(matricula)]
+
+
+def historico_do_aluno(matricula):
+    """Histórico como o próprio aluno pode ver: sem a porcentagem, sem quem alterou manualmente (login da equipe; a
+    justificativa ele vê: revisão, art. 20 da LGPD) e sem o comentário antigo que podia citar a porcentagem. Até o
+    prompt 2, a LLM recebia a chance de evasão; as linhas dessa época não têm "prompt_versao" nos detalhes."""
+    linhas = [{c: v for c, v in linha.items() if c not in ("probabilidade", "alterada_por")} for linha in historico(matricula)]
+    for linha in linhas:
+        if linha["modelo_risco_id"] and not (linha["detalhes"] or {}).get("prompt_versao"):
+            linha["comentario_predicao"] = None
+    return linhas
 
 
 def ultima(matricula):

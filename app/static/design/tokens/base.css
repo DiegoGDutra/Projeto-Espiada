@@ -1,0 +1,10 @@
+/* Minimal element defaults so any page linking styles.css inherits the brand. */
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--font-sans);font-size:var(--text-base);line-height:var(--leading-normal);color:var(--text-body);background:var(--bg-page);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+*,*::before,*::after{box-sizing:border-box}
+a{color:var(--text-link);text-decoration:none}
+a:hover{color:var(--action-accent-hover);text-decoration:underline}
+::selection{background:var(--esp-blue-100);color:var(--text-strong)}
+:focus-visible{outline:none;box-shadow:var(--shadow-focus)}
+.esp-ghost{color:var(--text-ghost)}
+.esp-tabular{font-variant-numeric:tabular-nums}

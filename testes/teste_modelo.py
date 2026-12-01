@@ -97,9 +97,8 @@ assert av["modelo_treinado"]["id"] == r1["id"] and av["llm"]["alunos"] == 0  # c
 
 # ---------- contexto da LLM: anonimizado e com o resultado do modelo ----------
 aluno = alunos.buscar(matricula, {"perfil": "secretaria"})
-estatistica = {"nivel": "alto", "chance_de_evasao_percentual": 40}
-contexto = predicao.entrada_llm(aluno, predicao.calcular_risco(aluno), estatistica)
-assert contexto["modelo_estatistico"] == estatistica and matricula not in str(contexto) and aluno["nome"] not in str(contexto)
+contexto = predicao.entrada_llm(aluno, predicao.calcular_risco(aluno), "alto")
+assert contexto["modelo_estatistico"] == {"nivel": "alto"} and matricula not in str(contexto) and aluno["nome"] not in str(contexto)
 
 # ---------- quem vê a porcentagem ----------
 api.post("/api/logout")
@@ -112,7 +111,29 @@ entra("secretaria@simpa.test")
 api.post(f"/api/alunos/{meu[0]['matricula']}/predicao")
 api.post("/api/logout")
 entra("aluno@simpa.test")
-assert all("probabilidade" not in h for h in api.get(f"/api/alunos/{meu[0]['matricula']}/predicao").get_json())
+url = f"/api/alunos/{meu[0]['matricula']}/predicao"
+assert all("probabilidade" not in h for h in api.get(url).get_json())
+
+# a porcentagem também não pode sair pelo comentário da LLM
+enviados, avaliar_simulado = [], llm.avaliar
+def avaliar_espiao(contexto):
+    enviados.append(contexto)
+    return avaliar_simulado(contexto)
+llm.avaliar = avaliar_espiao
+api.post("/api/logout")
+entra("secretaria@simpa.test")
+api.post(url)
+llm.avaliar = avaliar_simulado
+assert enviados[0]["modelo_estatistico"] == {"nivel": meu[0]["risco"]}, enviados  # a LLM só recebe o nível
+assert "chance" not in str(enviados) and "probabilidade" not in str(enviados)
+antiga = {"risco": "baixo", "score": 0, "comentario": "Modelo indica 5% de risco.", "origem": "llm",
+          "probabilidade": .05, "modelo_risco_id": r1["id"]}  # como era gravada até o prompt 2
+predicao.salvar(meu[0]["matricula"], antiga)
+predicao.salvar(meu[0]["matricula"], antiga | {"comentario": "Só regras e LLM.", "probabilidade": None, "modelo_risco_id": None})
+assert [h["comentario_predicao"] for h in api.get(url).get_json()][1] == "Modelo indica 5% de risco."  # a equipe vê
+api.post("/api/logout")
+entra("aluno@simpa.test")
+assert [h["comentario_predicao"] for h in api.get(url).get_json()][:3] == ["Só regras e LLM.", None, "Comentário simulado."]
 api.post("/api/logout")
 entra("professor@simpa.test")
 assert all(a["probabilidade"] is not None for a in api.get("/api/alunos").get_json())

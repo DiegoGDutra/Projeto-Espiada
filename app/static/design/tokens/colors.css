@@ -1,0 +1,56 @@
+/* Espiada — color tokens. Brand values sampled from espiada-logo.png; UI neutrals + soft semantics sampled from the reference dashboard screenshots. */
+:root{
+/* Brand */
+--esp-navy-950:#0E1236;--esp-navy-900:#151A4D;--esp-navy-800:#1F2563;--esp-navy-700:#2C3478;--esp-navy-100:#E6E8F3;
+--esp-slate-500:#6A6F87;
+--esp-blue-50:#EEF6FF;--esp-blue-100:#D6E9FF;--esp-blue-300:#6FC0F9;--esp-blue-500:#1F8BFF;--esp-blue-600:#2F80E4;--esp-blue-800:#103681;
+--esp-red-600:#D1151B;
+/* Neutrals */
+--neutral-0:#FFFFFF;--neutral-25:#FCFCFC;--neutral-50:#FAFAFA;--neutral-100:#F7F7F7;--neutral-150:#F5F5F5;--neutral-200:#EEEEEE;--neutral-300:#E5E5E5;--neutral-400:#D9D9D9;--neutral-500:#A3A3A3;--neutral-600:#7A7A7A;--neutral-700:#555555;--neutral-800:#333333;--neutral-900:#25272A;--neutral-950:#161618;
+/* Soft semantics */
+--green-100:#DDF3D6;--green-500:#53B355;--green-700:#2E7D32;
+--blue-100:#DCE6FB;--blue-500:#3991E9;--blue-700:#2559B8;
+--red-100:#FCE3E1;--red-500:#E5534B;--red-700:#B42318;
+--orange-100:#FDE7D8;--orange-500:#EF7D3C;--orange-700:#B6531B;
+--amber-100:#F6E6C2;--amber-500:#E3A21A;--amber-700:#8F6206;
+--pink-100:#F6E6E5;
+/* Charts (reference palette) */
+--chart-1:#3991E9;--chart-2:#78B3EF;--chart-3:#D3ECFB;--chart-4:#CFEBDA;--chart-5:#F6E6C2;--chart-6:#F6E6E5;--chart-ink:#161618;
+
+/* ===== Semantic aliases ===== */
+--bg-page:var(--neutral-50);--bg-canvas:var(--neutral-25);
+--surface-card:var(--neutral-0);--surface-panel:var(--neutral-100);--surface-sunken:var(--neutral-150);--surface-hover:var(--neutral-150);--surface-inverse:var(--neutral-900);
+--surface-rail:var(--esp-navy-900);--surface-rail-active:rgba(255,255,255,.12);--surface-sidebar:var(--neutral-100);
+--text-strong:#111111;--text-body:var(--neutral-800);--text-muted:#62677E;--text-subtle:#62677E;--text-ghost:#C9C9C9;--text-inverse:#FFFFFF;--text-brand:var(--esp-navy-900);--text-link:var(--blue-700);
+--border-subtle:var(--neutral-200);--border-default:var(--neutral-300);--border-strong:var(--neutral-400);--border-dashed:var(--neutral-400);
+--action-primary:var(--esp-navy-900);--action-primary-hover:var(--esp-navy-800);--action-primary-press:var(--esp-navy-950);--action-primary-text:#FFFFFF;
+--action-accent:var(--esp-blue-500);--action-accent-hover:var(--blue-700);
+--focus-ring:rgba(31,139,255,.32);
+--status-success:var(--green-500);--status-success-soft:var(--green-100);--status-success-text:#256B29;
+--status-info:var(--blue-500);--status-info-soft:var(--blue-100);--status-info-text:var(--blue-700);
+--status-danger:var(--red-500);--status-danger-soft:var(--red-100);--status-danger-text:var(--red-700);
+--status-warning:var(--amber-500);--status-warning-soft:var(--amber-100);--status-warning-text:#7A5414;
+--status-attention:var(--orange-500);--status-attention-soft:var(--orange-100);--status-attention-text:#9C4614;
+/* Séries de gráfico (nota e frequência) */
+--serie-1:#4F5FD0;--serie-2:#E8592C;
+/* Academic risk scale */
+--risk-high:var(--red-500);--risk-high-soft:var(--red-100);--risk-high-text:var(--red-700);
+--risk-medium:var(--amber-500);--risk-medium-soft:var(--amber-100);--risk-medium-text:#7A5414;
+--risk-low:var(--green-500);--risk-low-soft:var(--green-100);--risk-low-text:#256B29;
+}
+[data-theme="dark"]{
+color-scheme:dark;
+--bg-page:#0F1013;--bg-canvas:#121316;
+--surface-card:#1B1C20;--surface-panel:#16171A;--surface-sunken:#202126;--surface-hover:#24252B;--surface-inverse:#F5F5F5;
+--surface-rail:#0B0D24;--surface-sidebar:#141518;
+--text-strong:#F5F5F5;--text-body:#D9D9DB;--text-muted:#9A9BA3;--text-subtle:#9A9BA3;--text-link:#8EC0F5;--action-accent-hover:#B9DAFA;--serie-1:#8B97F0;--serie-2:#F2875F;--text-ghost:#45464D;--text-inverse:#111111;--text-brand:#C9CDF2;
+--border-subtle:#25262C;--border-default:#2E3036;--border-strong:#3B3D44;--border-dashed:#3B3D44;
+--action-primary:#F5F5F5;--action-primary-hover:#FFFFFF;--action-primary-press:#D9D9D9;--action-primary-text:#111111;
+--status-success-soft:rgba(83,179,85,.16);--status-success-text:#8FD68F;
+--status-info-soft:rgba(57,145,233,.18);--status-info-text:#8EC0F5;
+--status-danger-soft:rgba(229,83,75,.18);--status-danger-text:#F49A94;
+--status-warning-soft:rgba(227,162,26,.18);--status-warning-text:#EFC56B;
+--status-attention-soft:rgba(239,125,60,.18);--status-attention-text:#F5A877;
+--risk-high-soft:rgba(229,83,75,.18);--risk-high-text:#F49A94;--risk-medium-soft:rgba(227,162,26,.18);--risk-medium-text:#EFC56B;--risk-low-soft:rgba(83,179,85,.16);--risk-low-text:#8FD68F;
+--chart-3:#24405E;--chart-4:#23402F;--chart-ink:#F5F5F5;
+}
