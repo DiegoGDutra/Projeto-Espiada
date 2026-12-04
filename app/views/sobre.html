@@ -95,9 +95,10 @@
             <tr><th>Versão</th><td>Em desenvolvimento</td></tr>
             <tr><th>Ano / semestre</th><td>2026/2</td></tr>
             <tr><th>Tecnologias</th><td>Python com Flask, PostgreSQL, Docker, HTML, CSS e JavaScript; arquitetura MVC</td></tr>
-            <tr><th>Design</th><td>Design system próprio: fonte Poppins, ícones Lucide, tema claro e escuro, menu em gaveta e barra inferior no celular</td></tr>
+            <tr><th>Design</th><td>Design system próprio: fonte Poppins, ícones Lucide, tema claro e escuro, navegação por áreas e sub-abas, menu em gaveta e barra inferior no celular</td></tr>
             <tr><th>Dados</th><td>Dataset sintético: 5000 alunos e 450 docentes de Engenharia de Software, semestres 2023-1 a 2026-2</td></tr>
             <tr><th>Estatística</th><td>Medidas descritivas, histogramas, boxplots, intervalos de confiança, qui-quadrado, correlação, testes t de Welch, Mann-Whitney e McNemar, com correção de Holm; contas próprias em Python, sem biblioteca estatística</td></tr>
+            <tr><th>Segurança</th><td>Login com senha forte e bloqueio após 5 erros, acesso por perfil, registro de auditoria de cada chamada e limite de 10 alterações por função a cada 3 h</td></tr>
             <tr><th>Relatórios e avisos</th><td>Relatórios por curso, turma e aluno em CSV e PDF; aviso de alto risco à coordenação pelo Telegram (opcional), sem repetir o aluno em 24 h</td></tr>
             <tr><th>Modelos</th><td>Risco de evasão por regressão logística e tendência de nota e frequência por regressão linear, ambos com aprendizado supervisionado, testados em alunos que ficaram de fora do treino</td></tr>
             <tr><th>Repositório</th><td><a href="https://github.com/DiegoGDutra/Projeto-Espiada" rel="noopener">github.com/DiegoGDutra/Projeto-Espiada</a></td></tr>
@@ -204,7 +205,7 @@
           <li><strong>Perfil socioeconômico:</strong> renda pessoal e familiar, pessoas no domicílio, se trabalha e quantas horas, dependentes, se é a primeira geração da família no ensino superior, qualidade da internet, se veio de escola pública, bolsas e financiamentos.</li>
           <li><strong>Feedback:</strong> avaliação e comentários que o aluno envia sobre o curso ou a instituição.</li>
           <li><strong>Predições:</strong> nível, pontuação e chance estimada de evasão calculados, com data e eventuais alterações manuais e suas justificativas.</li>
-          <li><strong>Registros de segurança:</strong> e-mail e endereço IP em tentativas de login que falharam; e-mail, perfil e endereço acessado em tentativas de acesso negadas.</li>
+          <li><strong>Registros de auditoria:</strong> cada uso do sistema, com e-mail, perfil, endereço IP, data, o que foi acessado ou alterado e o resultado, inclusive tentativas de login que falharam e acessos negados. Nas alterações, guarda também os dados enviados e o valor que eles substituíram, nunca a senha.</li>
         </ul>
       </section>
       <section>
@@ -234,7 +235,7 @@
         <h3>6. Compartilhamento</h3>
         <p>Os dados não são vendidos nem compartilhados com terceiros. Ficam no servidor do próprio sistema. A única exceção é opcional: se a instituição ligar os avisos de alto risco, a matrícula e o período de quem está em risco alto, sem o nome, são enviados à coordenação pelo Telegram, um serviço externo.</p>
         <p>As estatísticas e os arquivos CSV trazem só resultados agregados, sem nome nem matrícula. O professor vê apenas os das próprias turmas. Em grupos pequenos, um resultado agregado ainda pode permitir identificar alguém, por isso esses arquivos não devem ser divulgados.</p>
-        <p>A explicação da predição usa um modelo de linguagem (LLM), o <strong>qwen3:4b</strong>, rodando no próprio servidor pelo Ollama: nenhum dado é enviado para a nuvem. Ele recebe os indicadores acadêmicos, o resumo por semestre, os comentários do aluno e o resultado do modelo estatístico, sem nome, matrícula ou endereço.</p>
+        <p>A explicação da predição usa um modelo de linguagem (LLM), o <strong>qwen3:4b</strong>, rodando no próprio servidor pelo Ollama: nenhum dado é enviado para a nuvem. Ele recebe os indicadores acadêmicos, o resumo por semestre, os comentários do aluno e o nível definido pelo modelo estatístico, sem a chance de evasão e sem nome, matrícula ou endereço.</p>
         <p>A LLM foi usada apenas em <strong>testes locais</strong>. Os dados enviados a ela <strong>ainda não passaram por tratamento de acordo com a LGPD</strong>.</p>
       </section>
       <section>
@@ -244,6 +245,7 @@
           <li>Controle de acesso por perfil: cada usuário recebe só os alunos que pode ver.</li>
           <li>Cookie de sessão protegido contra leitura por scripts e contra uso a partir de outros sites.</li>
           <li>Bloqueio de 15 minutos após 5 senhas erradas seguidas.</li>
+          <li>Registro de auditoria de cada uso do sistema, consultado só pela secretaria, e limite de 10 alterações pela mesma função a cada 3 horas, por usuário.</li>
           <li>Notas e frequência não podem ser alteradas por nenhuma tela do sistema.</li>
         </ul>
         <p>Os dados são mantidos enquanto durar o vínculo do aluno com a instituição, ou pelo prazo legal de guarda: <span class="placeholder">[prazo definido pela instituição]</span>.</p>

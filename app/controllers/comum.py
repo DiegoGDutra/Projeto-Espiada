@@ -1,5 +1,5 @@
 """Funções que todos os controllers usam: ler o JSON da requisição e checar o perfil do usuário."""
-from flask import abort, current_app, request, session
+from flask import abort, current_app, g, request, session
 
 
 def ler_json(*obrigatorios):
@@ -18,6 +18,11 @@ def negar(motivo):
     current_app.logger.warning("acesso negado: %s (%s) %s %s - %s", session.get("login"), session.get("perfil"),
                                request.method, request.path, motivo)
     abort(403, "sem permissão: " + motivo)
+
+
+def registrar_mudanca(anterior, novo=None):
+    """Guarda para a auditoria o valor que a alteração substitui e, se o servidor calcular o novo, o valor novo."""
+    g.anterior, g.novo = anterior, novo
 
 
 def exige(*perfis):

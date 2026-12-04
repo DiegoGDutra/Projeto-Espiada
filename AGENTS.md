@@ -33,7 +33,8 @@ docker compose exec web python testes/teste_estatistica.py  # ~20 s
 
 ## Estrutura
 
-- `app/` — o sistema (MVC): `Espiada.py` (entrada), `schema.sql`, `models/` (SQL e regras), `controllers/` (rotas), `views/` (HTML), `static/`
+- `app/` — o sistema (MVC): `Espiada.py` (entrada), `schema.sql`, `models/` (SQL e regras), `controllers/` (rotas), `views/` (HTML), `static/design/` (tokens, peças `esp-*`, fonte, `tema.js`, `olho.js`, `clique.js`)
+- `design.md` — regras de design. Leia antes de mexer em qualquer tela
 - `scripts/` — `iniciar.py` (entrada do container), `importar.py` (CSV → banco + logins) e `ampliar_dados.py` (gera o dataset de 5000 alunos, semente fixa)
 - `testes/` — os cinco testes
 - `dados/` — CSVs do dataset e `LEIA-ME.md` com o dicionário
@@ -55,6 +56,7 @@ docker compose exec web python testes/teste_estatistica.py  # ~20 s
 - Alteração manual (`predicao.alterar`): linha nova com `origem = 'manual'`, justificativa obrigatória, só secretaria ou professor da turma. Vale até a próxima predição pedida na ficha; o recálculo em lote nunca a substitui; as regras duras continuam acima dela. O aluno não recebe `alterada_por`.
 - Pesos das regras ficam em `pesos_regras` (0 a 5), com cache em `predicao.pesos()` que zera ao salvar. Cortes de nível e regras duras são fixos.
 - Aviso de alto risco (`app/models/notificacao.py`): Telegram só com `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID`; a mensagem leva matrícula e período, nunca o nome; o mesmo aluno não é avisado de novo em 24 h; falha no envio não derruba a predição. `usar_esquema_de_teste()` apaga as variáveis do Telegram: teste nenhum manda mensagem de verdade (simule trocando `notificacao.enviar`).
+- Auditoria e limite (`app/models/auditoria.py`, `app/controllers/auditoria.py`): toda chamada a `/api/` vira uma linha em `auditoria` (menos a consulta do andamento do recálculo); a senha nunca é gravada. Rota que altera algo chama `registrar_mudanca(anterior, novo)` (`controllers/comum.py`) para a auditoria guardar o valor de antes. O limite (10 alterações pela mesma função a cada 3 h, por usuário) é contado nessas linhas: só POST/PUT/PATCH/DELETE que deram certo; login e logout ficam fora. Teste que faz mais de 10 alterações pela mesma função com o mesmo usuário recebe 429.
 - Relatórios (`app/models/relatorio.py`): professor só as próprias turmas e alunos; aluno só o próprio, sem a porcentagem.
 - Mudou o `PROMPT` em `app/models/llm.py`? Incremente `PROMPT_VERSAO`.
 
@@ -68,6 +70,7 @@ docker compose exec web python testes/teste_estatistica.py  # ~20 s
 - `criado_em` é TEXT `AAAA-MM-DD HH:MM:SS` em UTC; a tela depende desse formato.
 - Erro de regra de negócio vira `ErroModelo(status, mensagem)`; o app traduz para `{"erro": ...}`.
 - Prefira o mais simples: sem dependência nova para o que poucas linhas resolvem; front sem framework (gráficos em SVG/CSS à mão).
+- Telas: siga o `design.md`. Nada de cor, raio ou fonte solta no CSS; use os tokens de `app/static/design/tokens/`. Áreas e sub-abas saem da lista `AREAS` da `interface.html`.
 - Toda tabela nova ou coluna nova vai em `app/schema.sql` com `IF NOT EXISTS` (o schema roda a cada subida do app).
 
 ## Armadilhas conhecidas
@@ -83,5 +86,5 @@ docker compose exec web python testes/teste_estatistica.py  # ~20 s
 
 ## Ao terminar uma mudança
 
-- Atualize junto o que ela afeta: `readme.md` (uso e arquitetura), `roadmap.md` (andamento em %), `dados/LEIA-ME.md` (se mexer no dataset) e `app/views/sobre.html` (ficha técnica).
+- Atualize junto o que ela afeta: `readme.md` (uso e arquitetura), `roadmap.md` (andamento em %), `design.md` (se mexer nas telas), `dados/LEIA-ME.md` (se mexer no dataset) e `app/views/sobre.html` (ficha técnica).
 - Não commite `.env`, dumps do banco (`*.sql` de backup) nem os `.pptx`/`.docx` da apresentação (estes já estão no `.gitignore`).

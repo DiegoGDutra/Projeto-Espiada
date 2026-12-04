@@ -5,7 +5,7 @@ import threading
 import click
 from flask import Blueprint, abort, jsonify, request, session
 
-from controllers.comum import exige, ler_json
+from controllers.comum import exige, ler_json, registrar_mudanca
 from models import avaliacao, llm, notificacao, predicao, treino
 from models.banco import ErroModelo, criar_banco
 
@@ -57,7 +57,10 @@ def pesos():
 def salvar_pesos():
     """Corpo {regra: peso}. Vale para as próximas predições; o recálculo em lote aplica a todos."""
     exige("secretaria")
-    return jsonify(predicao.salvar_pesos(ler_json(), session["login"]))
+    novos = ler_json()
+    atuais = {p["regra"]: p["peso"] for p in predicao.listar_pesos()}
+    registrar_mudanca({r: atuais[r] for r in novos if r in atuais})
+    return jsonify(predicao.salvar_pesos(novos, session["login"]))
 
 
 @bp.get("/api/config/notificacoes")

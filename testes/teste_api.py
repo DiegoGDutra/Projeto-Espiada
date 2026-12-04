@@ -312,6 +312,59 @@ for _ in range(5):
     entra("ana@simpa.test", "Errada#1", 401)
 entra("ana@simpa.test", status=429)
 
+# ---------- auditoria: toda chamada fica gravada, sem a senha ----------
+chama("GET", "/api/auditoria", status=403)  # o professor não vê o registro
+entra("secretaria@simpa.test")
+registro = banco.consultar("SELECT * FROM auditoria ORDER BY auditoria_id")
+assert any(r["login"] == "secretaria@simpa.test" and r["funcao"] == "auth.entrar" and r["status"] == 401
+           for r in registro)  # login errado fica com o e-mail tentado
+assert any(r["login"] == "aluno@simpa.test" and r["perfil"] == "aluno" and r["status"] == 403
+           and r["caminho"] == "/api/alunos/AES0002/feedback" for r in registro)  # acesso negado
+assert any(r["funcao"] == "auth.sair" and r["login"] == "secretaria@simpa.test" for r in registro)  # logout sabe quem saiu
+assert any(r["caminho"] == "/api/predicoes/recalcular?forcar=1" for r in registro)  # o endereço guarda os parâmetros
+assert not any(r["funcao"] == "predicoes.andamento_do_recalculo" for r in registro)  # a consulta a cada segundo não entra
+assert all("senha" not in (r["corpo"] or "") and SENHA not in (r["corpo"] or "") for r in registro)
+assert not any(s in str(registro) for s in SENHAS.values())
+pesos_ok = [r for r in registro if r["funcao"] == "predicoes.salvar_pesos" and r["status"] == 200]
+assert len(pesos_ok) == 2 and '"distancia": 0' in pesos_ok[0]["corpo"], pesos_ok  # a alteração guarda o que foi enviado
+import json
+NIVEIS = {"baixo", "medio", "alto"}
+assert [json.loads(r["anterior"]) for r in pesos_ok] == [{"distancia": 1, "nota": 2}, {"distancia": 0, "nota": 4}]  # e o que havia antes
+geradas = [r for r in registro if r["funcao"] == "alunos.gerar_predicao" and r["status"] == 201]
+assert geradas and all(json.loads(r["anterior"])["nivel"] in NIVEIS and json.loads(r["corpo"])["nivel"] in NIVEIS
+                       for r in geradas), geradas  # predição gerada: nível de antes e o novo
+manual = [r for r in registro if r["funcao"] == "alunos.alterar_predicao" and r["status"] == 201]
+assert json.loads(manual[0]["anterior"])["nivel"] in NIVEIS and json.loads(manual[1]["anterior"]) == {"nivel": "alto"}
+assert all(r["anterior"] is None for r in registro if r["metodo"] == "GET")
+lista = chama("GET", "/api/auditoria?login=ALUNO@simpa.test&alteracoes=1")
+assert lista and {r["login"] for r in lista} == {"aluno@simpa.test"} and "GET" not in {r["metodo"] for r in lista}
+total = banco.consultar("SELECT count(*) AS n FROM auditoria")[0]["n"]
+assert lista == sorted(lista, key=lambda r: -r["id"]) and len(chama("GET", "/api/auditoria")) == min(200, total)
+
+# ---------- limite: 10 alterações pela mesma função a cada 3 h, por usuário ----------
+for _ in range(10 - len(pesos_ok)):  # duas já foram feitas no teste dos pesos
+    chama("PUT", "/api/config/pesos", {"distancia": 1, "nota": 2})
+for _ in range(2):  # a recusada não gasta a cota: segue recusando, sem estender o prazo
+    assert "limite de 10" in chama("PUT", "/api/config/pesos", {"distancia": 1, "nota": 2}, 429)["erro"]
+chama("PUT", "/api/config/pesos", {"nota": 9}, 429)  # o limite vem antes da validação
+chama("GET", "/api/config/pesos")  # consulta não tem limite
+chama("POST", "/api/alunos/AES0001/predicao", status=201)  # outra função, outra cota
+entra("professor@simpa.test")
+chama("POST", f"/api/alunos/{meu}/predicao", status=201)  # outro usuário, outra cota
+# a janela é de 3 h: alterações mais antigas não contam
+from models import auditoria
+with banco.transacao() as con:
+    for _ in range(10):
+        con.execute("""INSERT INTO auditoria (login, metodo, caminho, funcao, status, criado_em)
+                       VALUES ('z@simpa.test', 'POST', '/api/x', 'x.y', 201,
+                               to_char(now() AT TIME ZONE 'UTC' - interval '4 hours', 'YYYY-MM-DD HH24:MI:SS'))""")
+assert auditoria.espera_minutos("z@simpa.test", "x.y") == 0
+with banco.transacao() as con:
+    con.execute("""UPDATE auditoria SET criado_em = to_char(now() AT TIME ZONE 'UTC' - interval '2 hours 30 minutes',
+                                                            'YYYY-MM-DD HH24:MI:SS') WHERE login = 'z@simpa.test'""")
+assert 29 <= auditoria.espera_minutos("z@simpa.test", "x.y") <= 31
+assert auditoria.espera_minutos("z@simpa.test", "x.outra") == 0
+
 # regras de risco: tudo ruim = alto com score 7; sem dado não conta
 ruim = {"freq": 50, "nota": 40, "reprovacoes": 2, "reclamacoes": 1, "distancia": 80}
 assert calcular_risco(ruim)["score"] == 7 and calcular_risco(ruim)["risco"] == "alto"

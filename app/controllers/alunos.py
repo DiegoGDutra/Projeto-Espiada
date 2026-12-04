@@ -1,7 +1,7 @@
 """Rotas de alunos: lista, ficha, feedback e predição de risco. Cada perfil só alcança os alunos que pode ver."""
 from flask import Blueprint, abort, jsonify, session
 
-from controllers.comum import exige, ler_json, negar
+from controllers.comum import exige, ler_json, negar, registrar_mudanca
 from models import alunos, estatistica, feedback, modelo_risco, predicao, tendencia
 
 bp = Blueprint("alunos", __name__)
@@ -13,6 +13,12 @@ def _com_risco(aluno, ultima, previsao):
     if session["perfil"] == "aluno":
         del dados["probabilidade"]
     return dados
+
+
+def _nivel_atual(matricula, aluno):
+    """O nível que as telas mostram agora (para a auditoria guardar o valor anterior)."""
+    previsao = modelo_risco.prever([matricula]).get(matricula)
+    return predicao.risco_atual(aluno, predicao.ultima(matricula), previsao)["risco"]
 
 
 def aluno_visivel(matricula):
@@ -62,8 +68,11 @@ def listar_feedback(matricula):
 def gerar_predicao(matricula):
     exige("professor", "secretaria")  # aluno só consulta
     aluno = aluno_visivel(matricula)
+    antes = _nivel_atual(matricula, aluno)
     # modelo (ou regras) + LLM; sem Ollama a predição sai sem comentário e a resposta traz o motivo em "aviso"
-    return jsonify({"matricula": matricula} | predicao.analisar(matricula, aluno)), 201
+    resultado = predicao.analisar(matricula, aluno)
+    registrar_mudanca({"nivel": antes}, {"nivel": resultado["risco"]})
+    return jsonify({"matricula": matricula} | resultado), 201
 
 
 @bp.post("/api/alunos/<matricula>/predicao/alteracao")
@@ -72,6 +81,7 @@ def alterar_predicao(matricula):
     exige("professor", "secretaria")
     aluno = aluno_visivel(matricula)
     dados = ler_json("nivel", "justificativa")
+    registrar_mudanca({"nivel": _nivel_atual(matricula, aluno)})
     resultado = predicao.alterar(matricula, aluno, dados["nivel"], dados["justificativa"], session["login"])
     return jsonify({"matricula": matricula} | resultado), 201
 

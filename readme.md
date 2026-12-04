@@ -12,20 +12,22 @@ O Espiada é um sistema web que acompanha o desempenho dos alunos e aponta quem 
 ## O que o sistema faz
 
 - **Importação dos dados acadêmicos:** notas, frequência, endereço e perfil socioeconômico entram no banco só pelo importador (`scripts/importar.py`), a partir de um dataset sintético com 5000 alunos e 450 docentes de Engenharia de Software (2023-1 a 2026-2). Os 120 alunos originais foram ampliados por `scripts/ampliar_dados.py`, na proporção de 18 docentes a cada 200 alunos. Nenhum registro é de uma pessoa real, e nenhuma tela permite editar nota ou frequência.
+- **Navegação:** as áreas ficam na faixa lateral (Início, Estatística, Modelo, Acadêmico e Config.) e as sub-abas de cada uma, no menu ao lado. Cada sub-aba tem endereço próprio, então Voltar e F5 funcionam. No celular, as áreas vão para a barra inferior e as sub-abas, para o topo da página. Cada perfil vê só as áreas que pode usar. Há modo escuro e uma busca de aluno no topo.
 - **Painel geral:** cards com o total de alunos e quantos estão em risco alto, médio e baixo, a lista dos alunos em risco crítico e quatro tipos de gráfico: barras (% de alto risco por período), barras empilhadas (alto, médio e baixo por período), rosca (distribuição geral) e radar (alunos com risco por período). Também mostra média, mediana, desvio padrão e quartis de nota e frequência. O filtro por período vale para o painel inteiro. Os gráficos são desenhados à mão em CSS e SVG, sem biblioteca.
-- **Monitoramento:** tabela com todos os alunos visíveis, com período, frequência, nota, reprovações e risco. Tem busca por nome e filtros por período e por nível de risco. Clicar no aluno abre a ficha dele.
+- **Monitoramento:** tabela com todos os alunos visíveis, com período, frequência, nota, reprovações e risco. Tem busca por nome, filtros por período e por nível de risco e mostra 50 alunos por página. Clicar no aluno abre a ficha dele numa gaveta lateral (no celular, ela sobe de baixo).
 - **Ficha do aluno:** notas e frequência de cada disciplina, separadas por semestre, a evolução com a tendência e o histórico de predições de risco.
-- **Predição de risco:** o professor ou a secretaria escolhe um aluno e gera a classificação. O modelo treinado calcula a chance de evasão, que aparece junto do nível (por exemplo, "Risco alto — 62%"), as regras duras têm a palavra final e uma LLM local escreve o comentário. A tela também mostra os fatores e os ajustes das regras duras. O aluno vê o próprio nível, mas não a porcentagem. A seção [Como o risco é calculado](#como-o-risco-é-calculado) explica cada passo.
-- **Recálculo em lote:** a secretaria pode recalcular a predição de todos os alunos de uma vez, em segundo plano, pelo botão Recalcular da área Config., que mostra o andamento. Quem não mudou desde a última análise é pulado.
+- **Predição de risco:** o professor ou a secretaria busca um aluno pelo nome ou pela matrícula e gera a classificação. O modelo treinado calcula a chance de evasão, que aparece junto do nível (por exemplo, "Risco alto — 62%"), as regras duras têm a palavra final e uma LLM local escreve o comentário. A tela também mostra os fatores e os ajustes das regras duras. O aluno vê o próprio nível, mas não a porcentagem, nem pelo comentário da LLM. A seção [Como o risco é calculado](#como-o-risco-é-calculado) explica cada passo.
+- **Recálculo em lote:** a secretaria pode recalcular a predição de todos os alunos de uma vez, em segundo plano, pelo botão Recalcular da área Config., que mostra o andamento. Quem não mudou desde a última análise é pulado. Uma mudança no prompt da LLM faz o lote seguinte reanalisar todos, menos quem teve o nível alterado à mão.
 - **Histórico que não se perde:** cada predição vira uma linha nova no banco. Nada é sobrescrito, então dá para ver como o risco de um aluno mudou ao longo do tempo.
-- **Perfis de acesso:** o aluno vê só o próprio desempenho; o professor vê só os alunos que passaram pelas turmas dele; a secretaria vê todos e cadastra usuários. Qualquer tentativa fora disso é negada e registrada no log.
-- **Feedback do aluno:** na tela Meu desempenho, o aluno avalia o curso ou a instituição (nota de 1 a 5 e comentário opcional) e vê a lista dos feedbacks que já enviou. O professor e a secretaria veem os feedbacks na ficha do aluno. Avaliação 1 ou 2 conta como reclamação no cálculo de risco.
+- **Perfis de acesso:** o aluno vê só o próprio desempenho; o professor vê só os alunos que passaram pelas turmas dele; a secretaria vê todos e cadastra usuários. Qualquer tentativa fora disso é negada e registrada na auditoria.
+- **Feedback do aluno:** na sub-aba Feedback, o aluno avalia o curso ou a instituição (nota de 1 a 5 e comentário opcional) e vê a lista dos feedbacks que já enviou. O professor e a secretaria veem os feedbacks na ficha do aluno. Avaliação 1 ou 2 conta como reclamação no cálculo de risco.
 - **Avaliação do modelo:** a secretaria vê quanto o risco previsto acerta, comparado com quem de fato evadiu: matriz de confusão, precisão, revocação, F1, curva ROC, intervalos de confiança de 95%, o acerto por período e por turma e a comparação pareada entre regras e LLM. A seção [Avaliação do modelo de risco](#avaliação-do-modelo-de-risco) explica as regras.
 - **Tendência:** a ficha do aluno mostra a nota e a frequência previstas para o próximo semestre, e a área Modelo mostra a previsão de cada período e quanto ela acerta num semestre escondido. A seção [Tendência de nota e frequência](#tendência-de-nota-e-frequência) explica como.
-- **Estatística:** medidas descritivas, histogramas, boxplots, aprovação e reprovação, evolução por semestre e exportação em CSV, com filtros por período, semestre, disciplina e turma. O professor vê só as próprias turmas. A secretaria também vê os fatores ligados à evasão e a comparação entre grupos. A seção [Estatística](#estatística) explica cada cálculo.
-- **Turmas:** a sub-aba Turmas lista as turmas com disciplina, docente, semestre, turno, modalidade e vagas, com busca e filtro por semestre.
+- **Estatística:** medidas descritivas, histogramas, boxplots, aprovação e reprovação, evolução por semestre e exportação em CSV, com filtros por período, semestre, disciplina e turma, divididos nas sub-abas Resumo, Desempenho e Evolução. O professor vê só as próprias turmas. A secretaria também vê os fatores ligados à evasão e a comparação entre grupos. A seção [Estatística](#estatística) explica cada cálculo.
+- **Turmas:** a sub-aba Turmas lista as turmas com disciplina, docente, semestre, turno, modalidade e vagas, com busca, filtro por semestre e 50 por página.
 - **Cadastro de usuários:** a secretaria cadastra aluno, professor ou secretaria pela área Config.
-- **Relatórios:** na sub-aba Relatórios, o professor e a secretaria geram o relatório do curso (todos os alunos que acompanham, com indicadores e risco), de uma turma (notas, frequência, situação e risco de cada aluno; o professor só vê as próprias turmas) ou de um aluno. Cada um pode ser baixado em CSV, que abre direto no Excel, ou impresso e salvo em PDF pelo próprio navegador. O aluno baixa o próprio relatório de desempenho na tela Meu desempenho, com o nível de risco e sem a porcentagem.
+- **Auditoria e limite de chamadas:** toda chamada à API fica gravada na tabela `auditoria` (quem, o quê, quando, resultado e IP), inclusive login errado e acesso negado; nas alterações, guarda também o que foi enviado, sem a senha, e o valor que foi substituído (os pesos antigos, ou o nível de risco antes de uma predição ou alteração manual). A secretaria consulta o registro na área Config., sub-aba Auditoria. Cada usuário faz no máximo 10 alterações pela mesma função a cada 3 h; a seguinte é recusada com o tempo de espera. Consultas e login ficam fora desse limite (o login tem o bloqueio próprio por senha errada).
+- **Relatórios:** na sub-aba Relatórios, o professor e a secretaria geram o relatório do curso (todos os alunos que acompanham, com indicadores e risco), de uma turma (notas, frequência, situação e risco de cada aluno; o professor só vê as próprias turmas) ou de um aluno. Cada um pode ser baixado em CSV, que abre direto no Excel, ou impresso e salvo em PDF pelo próprio navegador. O aluno baixa o próprio relatório de desempenho na sub-aba Relatório, com o nível de risco e sem a porcentagem.
 - **Pesos das regras:** a secretaria muda o peso de cada regra de risco, de 0 a 5, na área Config. Os cortes de nível e as regras duras não mudam. Com modelo treinado, o risco mostrado continua vindo dele; os pesos valem para o cálculo por regras.
 - **Aviso de alto risco:** com um bot do Telegram configurado, a coordenação recebe um aviso a cada predição em risco alto (o recálculo em lote manda um aviso só, no fim), sem repetir o mesmo aluno em 24 h. A seção [Avisos pelo Telegram](#avisos-pelo-telegram) explica como ligar.
 
@@ -198,7 +200,7 @@ O sistema inteiro roda no Docker: a aplicação (`web-espiada`) e o PostgreSQL (
    http://127.0.0.1:5000
    ```
 
-Os containers voltam sozinhos sempre que o Docker inicia. Ative no Docker Desktop a opção de iniciar com o Windows para o sistema subir junto com o computador.
+Os containers voltam sozinhos sempre que o Docker inicia. Ative no Docker Desktop a opção de iniciar com o Windows para o sistema subir junto com o computador. Pelo Docker Desktop, ligue e pare pelo grupo **espiada** da aba *Containers*; o botão *Run* da aba *Images* ignora o `docker-compose.yml` e cria containers que não funcionam.
 
 **Comandos do dia a dia**
 
@@ -207,6 +209,7 @@ Os containers voltam sozinhos sempre que o Docker inicia. Ative no Docker Deskto
 | Aplicar uma mudança no código | `docker compose up -d --build` |
 | Ver o log da aplicação | `docker compose logs -f web` |
 | Parar sem apagar nada | `docker compose stop` |
+| Ligar de novo | `docker compose start` |
 | Treinar o modelo de novo | `docker compose exec web flask --app app/Espiada.py treinar-modelo` |
 | Recalcular as predições | `docker compose exec web flask --app app/Espiada.py recalcular-predicoes` |
 | Rodar um teste | `docker compose exec web python testes/teste_api.py` |
@@ -314,10 +317,12 @@ Projeto-Espiada/
     │   ├── inferencia.py            # testes estatísticos (qui-quadrado, Welch, Mann-Whitney, Holm, McNemar)
     │   ├── relatorio.py             # relatórios por curso, turma e aluno
     │   ├── notificacao.py           # aviso de alto risco pelo Telegram, sem repetir o aluno em 24 h
+    │   ├── auditoria.py             # registro de cada chamada à API e limite de 10 alterações a cada 3 h
     │   └── feedback.py              # comentários do aluno
     ├── controllers/                 # C: rotas HTTP
     │   ├── comum.py                 # leitura de JSON e checagem de perfil
     │   ├── auth.py                  # login, logout, sessão, cadastro e comando criar-usuario
+    │   ├── auditoria.py             # grava cada chamada, aplica o limite e lista o registro
     │   ├── paginas.py               # entrega as telas
     │   ├── academico.py             # cursos, disciplinas, docentes e turmas
     │   ├── alunos.py                # lista, ficha, feedback e predição
@@ -326,7 +331,7 @@ Projeto-Espiada/
     │   └── relatorios.py            # relatórios em JSON e CSV
     ├── views/                       # V: telas
     │   ├── login.html               # login
-    │   ├── interface.html           # painel, monitoramento, predições, estatística, avaliação e meu desempenho
+    │   ├── interface.html           # todas as áreas do sistema, com as sub-abas na lista AREAS
     │   └── sobre.html               # sobre, equipe, termos, privacidade, cookies e contato
     └── static/design/               # design system: tokens, peças esp-*, fonte Poppins, tema escuro e licenças
 ```
@@ -392,12 +397,12 @@ flowchart TD
 
 ## Banco de dados e API
 
-O banco tem 21 tabelas, criadas a partir de `app/schema.sql`. As regras de validação ficam no próprio banco: nota e frequência, por exemplo, só aceitam valores de 0 a 100. As tabelas formam quatro grupos:
+O banco tem 22 tabelas, criadas a partir de `app/schema.sql`. As regras de validação ficam no próprio banco: nota e frequência, por exemplo, só aceitam valores de 0 a 100. As tabelas formam quatro grupos:
 
 - **Estrutura acadêmica:** `cursos`, `periodos_curriculares`, `disciplinas`, `turmas` e `docentes`. A turma liga uma disciplina e um docente num semestre.
 - **O aluno:** `alunos` (o `codigo_academico`, como `AES0001`, é a matrícula), `matriculas_curso`, `registros_academicos` (notas e frequência por turma e tentativa), `enderecos_alunos`, `cidades`, `perfis_socioeconomicos`, `tipos_bolsa` e `bolsas_alunos`.
 - **Avaliação:** `indicadores_risco` traz um risco já calculado pelo dataset e **não** entra na predição, porque seria copiar a resposta; `desfechos_alunos` diz quem de fato evadiu em 12 meses e serve só para medir se a predição acerta.
-- **Do sistema:** `usuario`, `feedback`, `predicao_ia`, o histórico de predições com o nível, a origem (`llm`, `regras` ou `manual`), quem alterou e a justificativa, o modelo e os detalhes do cálculo, `modelo_risco`, as versões do modelo treinado (aprovadas ou não) com os pesos e as métricas, `pesos_regras`, os pesos das regras em uso, e `notificacoes`, os avisos de alto risco já enviados.
+- **Do sistema:** `usuario`, `feedback`, `predicao_ia`, o histórico de predições com o nível, a origem (`llm`, `regras` ou `manual`), quem alterou e a justificativa, o modelo e os detalhes do cálculo, `modelo_risco`, as versões do modelo treinado (aprovadas ou não) com os pesos e as métricas, `pesos_regras`, os pesos das regras em uso, `notificacoes`, os avisos de alto risco já enviados, e `auditoria`, o registro de cada chamada à API, que também conta o limite de chamadas.
 
 ```mermaid
 erDiagram
@@ -425,7 +430,7 @@ erDiagram
 
 Na ponta de cada ligação, `||` quer dizer exatamente um, `o|` zero ou um e `o{` zero ou muitos. Por exemplo, `cursos ||--o{ periodos_curriculares` diz que um curso tem zero ou muitos períodos e cada período pertence a exatamente um curso. As relações de muitos para muitos passam por uma tabela intermediária: alunos e cursos por `matriculas_curso`, alunos e bolsas por `bolsas_alunos`, matrículas e turmas por `registros_academicos`.
 
-A API fica toda em `/api/...`, usa JSON na entrada e na saída e exige login em todas as rotas, menos `POST /api/login`. Os erros vêm sempre como `{"erro": "..."}`, com o status HTTP correspondente (400 dado inválido, 401 sem login, 403 sem permissão, 404 não encontrado, 409 já existe, 429 login bloqueado, 503 Ollama fora no recálculo). As rotas são:
+A API fica toda em `/api/...`, usa JSON na entrada e na saída e exige login em todas as rotas, menos `POST /api/login`. Os erros vêm sempre como `{"erro": "..."}`, com o status HTTP correspondente (400 dado inválido, 401 sem login, 403 sem permissão, 404 não encontrado, 409 já existe, 429 login bloqueado ou limite de chamadas, 503 Ollama fora no recálculo). As rotas são:
 
 - **Sessão e usuários:** `POST /api/login`, `POST /api/logout`, `GET /api/sessao` e `POST /api/usuarios` (só secretaria).
 - **Estrutura acadêmica:** `GET /api/cursos`, `/api/disciplinas`, `/api/docentes` e `/api/turmas` (o professor recebe só as próprias turmas).
@@ -434,7 +439,7 @@ A API fica toda em `/api/...`, usa JSON na entrada e na saída e exige login em 
 - **Estatística:** `GET /api/estatisticas` (tudo da aba, com filtros `periodo`, `semestre`, `disciplina` e `turma`), `/api/estatisticas/opcoes`, `/api/estatisticas/descritiva` e `/api/estatisticas/exportar/{tabela}` para professor e secretaria; `/api/estatisticas/evasao`, `/api/estatisticas/avaliacao` e `/api/estatisticas/tendencia` só para a secretaria. A ficha do aluno (`GET /api/alunos/{matricula}`) também traz a previsão de tendência do próximo semestre.
 
 - **Relatórios:** `GET /api/relatorios/curso`, `/api/relatorios/turma?turma=ID` e `/api/relatorios/aluno?matricula=X` devolvem título, resumo, colunas e linhas em JSON; com `&formato=csv`, baixam o CSV. Curso e turma são de professor e secretaria; o aluno pede só o próprio.
-- **Configurações (só secretaria):** `GET` e `PUT /api/config/pesos` (corpo `{regra: peso}`), `GET /api/config/notificacoes` (se o Telegram está ligado e quantos alunos foram avisados em 24 h) e `POST /api/config/notificacoes/teste` (mensagem de teste).
+- **Configurações (só secretaria):** `GET` e `PUT /api/config/pesos` (corpo `{regra: peso}`), `GET /api/config/notificacoes` (se o Telegram está ligado e quantos alunos foram avisados em 24 h) `POST /api/config/notificacoes/teste` (mensagem de teste) e `GET /api/auditoria` (as 200 chamadas mais recentes; `?login=` filtra por usuário e `?alteracoes=1` deixa só as alterações).
 
 ## Avisos pelo Telegram
 
@@ -464,7 +469,9 @@ O aviso sai quando alguém gera uma predição em risco alto ou altera o nível 
 
 **Dados que o dataset não tem.** Entrega de atividades não existe no dataset, então não entra no cálculo. Cada período tem 625 alunos, divididos em seções de turma (A, B, C...) de 45 vagas, mas o painel agrupa por período; como todos do mesmo período entraram juntos, turma, período e ano de ingresso dão o mesmo agrupamento.
 
-**Recálculo em memória.** O andamento do recálculo em lote e o bloqueio de login ficam na memória do servidor. Por isso o container roda um único processo com várias threads. Reiniciar o container zera esse estado, e fora do Docker o modo de desenvolvimento do Flask pode interromper o lote ao recarregar o código.
+**Auditoria sem limpeza.** A tabela `auditoria` só cresce: ainda não há prazo de guarda nem limpeza dos registros antigos, que dependem do prazo definido pela instituição.
+
+**Recálculo em memória.** O andamento do recálculo em lote e o bloqueio de login ficam na memória do servidor (o limite de chamadas não: ele é contado na tabela `auditoria`). Por isso o container roda um único processo com várias threads. Reiniciar o container zera esse estado, e fora do Docker o modo de desenvolvimento do Flask pode interromper o lote ao recarregar o código.
 
 **Uso local.** No Docker, a aplicação roda no Waitress, sem modo debug, e as portas só aceitam conexões do próprio computador. Ainda não há HTTPS, e as senhas padrão e a do banco são de desenvolvimento, então o sistema não está pronto para produção. O Ollama em container foi configurado, mas não foi testado, porque a imagem é grande. O Ollama não tem autenticação: se `OLLAMA_URL` apontar para outra máquina, use só em rede confiável, porque os dados viajam sem criptografia.
 

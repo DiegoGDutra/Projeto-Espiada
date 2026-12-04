@@ -131,6 +131,8 @@ Movimento é curto: 120ms (mouse), 200ms (troca de seção), 320ms (gaveta). Que
 | Explicação de um número | `<p class="note">` no fim do painel |
 | Atenção | `<p class="aviso">` |
 | Detalhe de um aluno | a gaveta: `openModal(aluno)` |
+| Lista em páginas | `paginar(chave, lista, idPager, redesenhar)` + `<div class="pager" id="…">` |
+| Escolher um aluno | busca com sugestões (`.sugestoes` e `.esp-listcard`), como em Predições |
 
 As classes `panel`, `stat-card`, `badge` etc. ficam no `<style>` da `interface.html`; as `esp-*`, em `components/espiada.css`.
 
@@ -182,10 +184,17 @@ Ligado pelo botão no menu, guardado só no navegador (`localStorage`, chave `te
 - [ ] Testado nos três perfis
 - [ ] `readme.md`, `roadmap.md` e `sobre.html` atualizados, se for o caso
 
+## Pendências
+
+- Números com ponto no Monitoramento e na ficha.
+- Contraste ainda não medido de novo depois das sub-abas, nem no login e na Sobre.
+- Telas não testadas em celular de verdade.
+
 ## Histórico
 
 | Data | Mudança |
 |---|---|
+| 03/12/2026 | Sub-aba Auditoria na área Config. (ícone `shield-check`): tabela em cartões no celular, com e-mail e JSON quebrando dentro da célula |
 | 30/11/2026 | Áreas na faixa e sub-abas no menu, endereço por sub-aba, listas em páginas de 50, busca de aluno na predição, efeito no olho e animação no clique dos botões |
 | 30/11/2026 | Design system aplicado às três telas (Poppins, menu novo, gaveta, barra inferior, tema escuro). Em relação ao original do Claude Design: contraste corrigido em seis cores, links do tema escuro, séries de gráfico e regra de movimento reduzido |
 
