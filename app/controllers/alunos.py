@@ -22,7 +22,7 @@ def _nivel_atual(matricula, aluno):
 
 
 def aluno_visivel(matricula):
-    """Resumo do aluno; 403 se existe mas está fora do acesso do usuário, 404 se não existe."""
+    """Resumo do aluno, 403 se existe mas está fora do acesso do usuário, 404 se não existe."""
     aluno = alunos.buscar(matricula, session)
     if aluno:
         return aluno
@@ -69,7 +69,7 @@ def gerar_predicao(matricula):
     exige("professor", "secretaria")  # aluno só consulta
     aluno = aluno_visivel(matricula)
     antes = _nivel_atual(matricula, aluno)
-    # modelo (ou regras) + LLM; sem Ollama a predição sai sem comentário e a resposta traz o motivo em "aviso"
+    # modelo (ou regras) + LLM, sem Ollama a predição sai sem comentário e a resposta traz o motivo em "aviso"
     resultado = predicao.analisar(matricula, aluno)
     registrar_mudanca({"nivel": antes}, {"nivel": resultado["risco"]})
     return jsonify({"matricula": matricula} | resultado), 201

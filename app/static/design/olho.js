@@ -1,5 +1,5 @@
 // Efeito de bola de plasma no olho da marca: brilho, raios da íris até a borda e faíscas subindo. Só canvas, sem biblioteca.
-// Embrulha o <svg> num .esfera (o canvas fica por cima e não recebe clique). Pausa com a aba escondida;
+// Embrulha o <svg> num .esfera (o canvas fica por cima e não recebe clique). Pausa com a aba escondida.
 // anima mesmo com "reduzir movimento" no sistema (de propósito: é pequeno e só da marca).
 function efeitoOlho(svg) {
   // as cores saem do próprio desenho: azuis da íris e vermelho dos vasos
@@ -35,7 +35,7 @@ function efeitoOlho(svg) {
     g.addColorStop(.5, CLARO + alfa(.34 * forca * pulso)); g.addColorStop(1, CLARO + '00');
     c.fillStyle = g; c.fillRect(0, 0, L, L);
 
-    // raios de plasma: da íris à borda, tremendo; dois deles procuram o mouse
+    // raios de plasma: da íris à borda, tremendo, dois deles procuram o mouse
     c.lineCap = c.lineJoin = 'round';
     for (let i = 0; i < RAIOS; i++) {
       let a = i / RAIOS * Math.PI * 2 + s * .35 + Math.sin(s * .9 + i * 2.4) * .5;
@@ -60,7 +60,7 @@ function efeitoOlho(svg) {
     c.globalAlpha = 1;
   }
 
-  (function quadro(agora) {  // ~30 quadros por segundo; com a aba escondida, o navegador para de chamar
+  (function quadro(agora) {  // ~30 quadros por segundo, com a aba escondida, o navegador para de chamar
     requestAnimationFrame(quadro);
     if (!agora || agora - ultimo < 32) return;
     ultimo = agora; inicio ||= agora; desenhar((agora - inicio) / 1000);

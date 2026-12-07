@@ -1,8 +1,8 @@
 """Treinamento do modelo de risco: aprende os pesos com alunos de desfecho conhecido e prova o acerto em alunos à parte.
 
-1. separa 20% dos alunos para o teste (mesma proporção de evasão nos dois grupos);
-2. ajusta uma regressão logística nos outros 80% e mede a estabilidade com validação cruzada;
-3. compara com a referência (as regras ou o modelo ativo) só nos alunos do teste;
+1. separa 20% dos alunos para o teste (mesma proporção de evasão nos dois grupos).
+2. ajusta uma regressão logística nos outros 80% e mede a estabilidade com validação cruzada.
+3. compara com a referência (as regras ou o modelo ativo) só nos alunos do teste.
 4. aprova o modelo apenas se o ganho de AUC for positivo em todo o intervalo de confiança de 95%.
 O passo a passo está no readme.md, seção "Treinamento do modelo de risco".
 """
@@ -16,7 +16,7 @@ SEMENTE = 2026             # mesma divisão a cada treino: o resultado pode ser 
 PROPORCAO_TESTE = 0.2
 DOBRAS = 5
 REGULARIZACAO = 1.0        # penalidade L2: evita pesos exagerados
-ITERACOES = 8              # passos do método de Newton; a regressão logística converge em poucos
+ITERACOES = 8              # passos do método de Newton, a regressão logística converge em poucos
 REAMOSTRAGENS = 500        # bootstrap do intervalo de confiança do ganho
 EVASOES_MINIMAS = 50       # com menos evasões que isso, não há exemplos suficientes para aprender
 
@@ -99,7 +99,7 @@ def _validacao_cruzada(valores, real):
 
 
 def _ganho(novo, referencia, real):
-    """Diferença de AUC (novo - referência) nos mesmos alunos, com IC de 95% por bootstrap pareado."""
+    """Diferença de AUC (novo, referência) nos mesmos alunos, com IC de 95% por bootstrap pareado."""
     rnd, n, difs = random.Random(SEMENTE), len(real), []
     while len(difs) < REAMOSTRAGENS:
         amostra = [rnd.randrange(n) for _ in range(n)]
@@ -139,7 +139,7 @@ def _dados_de_treino():
 
 def alunos_do_teste(modelo):
     """Alunos que o modelo não viu no treino: [{aluno, evadiu, chance}]. Refaz a divisão e confere se ela reproduz a AUC
-    guardada; se os dados mudaram desde o treino, devolve None em vez de arriscar medir em alunos do treino."""
+    guardada, se os dados mudaram desde o treino, devolve None em vez de arriscar medir em alunos do treino."""
     matriculas, real, valores, resumo = _dados_de_treino()
     _, i_teste = dividir(real)
     y, chances = [real[i] for i in i_teste], [modelo_risco.probabilidade(modelo["pesos"], valores[i]) for i in i_teste]

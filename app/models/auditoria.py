@@ -10,7 +10,7 @@ import json
 from models.banco import consultar, transacao
 
 LIMITE_CHAMADAS, JANELA_H = 10, 3
-OCULTOS = {"senha"}     # campos do corpo que não vão para o registro
+OCULTOS = {"senha", "codigo"}  # campos do corpo que não vão para o registro (o código do MFA também)
 CORPO_MAX = 2000        # caracteres do corpo guardados por linha
 LISTA_MAX = 200         # linhas que a tela recebe por consulta
 
@@ -33,21 +33,34 @@ def _json(valor):
 
 
 def registrar(login, perfil, metodo, caminho, funcao, status, ip, corpo=None, anterior=None):
-    """corpo: o que foi enviado (e o valor novo calculado pelo servidor); anterior: o valor que a alteração
+    """corpo: o que foi enviado (e o valor novo calculado pelo servidor), anterior: o valor que a alteração
     substituiu, quando houver."""
     with transacao() as con:
         con.execute(INSERIR, (login, perfil, metodo, caminho, funcao, status, ip, _json(corpo), _json(anterior)))
 
 
 def espera_minutos(login, funcao):
-    """0 se o usuário ainda pode chamar a função; senão, quantos minutos faltam para a mais antiga sair da janela."""
-    # ponytail: duas chamadas ao mesmo tempo podem passar juntas da 10ª; trava no banco se isso incomodar
+    """0 se o usuário ainda pode chamar a função, senão, quantos minutos faltam para a mais antiga sair da janela."""
+    # ponytail: duas chamadas ao mesmo tempo podem passar juntas da 10ª, trava no banco se isso incomodar
     r = consultar(CHAMADAS_NA_JANELA, JANELA_H, login, funcao, JANELA_H)[0]
     return max(r["espera"], 1) if r["n"] >= LIMITE_CHAMADAS else 0
 
 
+def falhas_de_login(login, minutos):
+    """Senhas e códigos de verificação errados do login nos últimos minutos, contados desde o último login certo
+    (status 200; a senha certa de quem ainda precisa do código responde 202 e não zera a conta)."""
+    return consultar("""
+        SELECT count(*) AS n FROM auditoria
+         WHERE login = %s AND funcao IN ('auth.entrar', 'auth.conferir_codigo') AND status = 401
+           AND criado_em > to_char(now() AT TIME ZONE 'UTC' - make_interval(mins => %s), 'YYYY-MM-DD HH24:MI:SS')
+           AND auditoria_id > coalesce((SELECT max(auditoria_id) FROM auditoria
+                                         WHERE login = %s AND funcao IN ('auth.entrar', 'auth.conferir_codigo')
+                                           AND status = 200), 0)""",
+                     login, minutos, login)[0]["n"]
+
+
 def listar(login=None, so_alteracoes=False):
-    """As últimas linhas, da mais nova para a mais antiga; filtra por usuário e por alteração (tudo que não é GET)."""
+    """As últimas linhas, da mais nova para a mais antiga, filtra por usuário e por alteração (tudo que não é GET)."""
     return consultar("""SELECT auditoria_id AS id, criado_em, login, perfil, metodo, caminho, status, ip, corpo, anterior
                           FROM auditoria
                          WHERE (%s::text IS NULL OR login = %s) AND (NOT %s OR metodo <> 'GET')

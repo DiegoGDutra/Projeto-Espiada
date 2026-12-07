@@ -96,7 +96,7 @@ def t_critico(gl, alfa=0.05):
 
 
 def holm(valores_p):
-    """Correção de Holm para vários testes de uma vez. Mantém a ordem da lista; None continua None."""
+    """Correção de Holm para vários testes de uma vez. Mantém a ordem da lista, None continua None."""
     ordem = sorted((i for i, p in enumerate(valores_p) if p is not None), key=lambda i: valores_p[i])
     saida, maior = list(valores_p), 0.0
     for posicao, i in enumerate(ordem):
@@ -106,7 +106,7 @@ def holm(valores_p):
 
 
 def postos(valores):
-    """Posto de cada valor (1 = menor); valores empatados recebem a média dos postos."""
+    """Posto de cada valor (1 = menor), valores empatados recebem a média dos postos."""
     ordem = sorted(range(len(valores)), key=lambda i: valores[i])
     saida, i = [0.0] * len(valores), 0
     while i < len(ordem):
@@ -120,7 +120,7 @@ def postos(valores):
 
 
 def pearson(x, y):
-    """Correlação de Pearson; None se uma das variáveis for constante ou houver menos de 3 pares."""
+    """Correlação de Pearson, None se uma das variáveis for constante ou houver menos de 3 pares."""
     n = len(x)
     if n < 3:
         return None
@@ -218,8 +218,8 @@ def comparar_medias(a, b):
 
 
 def mcnemar(b, c):
-    """Teste pareado de dois classificadores nos mesmos alunos. b: só o primeiro acertou; c: só o segundo acertou.
-    Até 25 discordâncias usa o teste binomial exato; acima disso, o qui-quadrado com correção de continuidade."""
+    """Teste pareado de dois classificadores nos mesmos alunos. b: só o primeiro acertou, c: só o segundo acertou.
+    Até 25 discordâncias usa o teste binomial exato, acima disso, o qui-quadrado com correção de continuidade."""
     n = b + c
     if not n:
         return 1.0

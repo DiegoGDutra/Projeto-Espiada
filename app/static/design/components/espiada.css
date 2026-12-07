@@ -1,4 +1,4 @@
-/* Espiada component classes. Components in components/** render these class names; all values come from tokens. */
+/* Espiada component classes. Components in components/** render these class names, all values come from tokens. */
 
 /* ---------- Icon ---------- */
 .esp-icon{display:inline-block;flex:none;vertical-align:middle}
@@ -218,6 +218,9 @@ button.esp-score[aria-pressed="true"]{background:var(--action-primary);color:var
 .esp-progress__legend{display:flex;flex-wrap:wrap;gap:4px 14px;font:var(--weight-regular) var(--text-xs)/1.2 var(--font-sans);color:var(--text-muted)}
 .esp-progress__legend span{display:inline-flex;align-items:center;gap:5px}
 .esp-progress__legend i{width:5px;height:5px;border-radius:50%}
+/* em andamento (tempo desconhecido): um brilho corre pela parte preenchida */
+.esp-progress--ativo .esp-progress__seg{background:var(--action-accent) linear-gradient(90deg,transparent 0%,color-mix(in srgb,var(--neutral-0) 45%,transparent) 50%,transparent 100%) no-repeat;background-size:40% 100%;animation:esp-brilho 1.1s linear infinite}
+@keyframes esp-brilho{from{background-position:-60% 0}to{background-position:160% 0}}
 .esp-progress__row{display:flex;align-items:center;gap:10px}
 .esp-progress__row .esp-progress__track{flex:1}
 .esp-progress__value{font:var(--weight-medium) var(--text-sm)/1 var(--font-sans);color:var(--text-strong);font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
@@ -338,4 +341,5 @@ button.esp-score[aria-pressed="true"]{background:var(--action-primary);color:var
 .esp-tip--bottom .esp-tip__bubble{bottom:auto;top:calc(100% + 8px)}
 .esp-tip:hover .esp-tip__bubble,.esp-tip:focus-within .esp-tip__bubble,.esp-tip--open .esp-tip__bubble{display:block}
 
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:1ms!important;animation-delay:0s!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.esp-progress--ativo .esp-progress__seg{animation:none}}  /* 1ms em loop piscaria */

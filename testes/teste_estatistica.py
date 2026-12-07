@@ -37,7 +37,7 @@ assert perto(inf.pearson(x, y), statistics.correlation(x, y), 1e-9)
 c = inf.correlacao([1.0, 2, 3, 4, 5], [1.0, 4, 9, 16, 25])  # monótona, mas não linear
 assert perto(c["spearman"], 1) and c["pearson"] < 1
 
-q = inf.qui_quadrado([[10, 20], [20, 20]])  # conta à mão: 70 * (200 - 400)^2 / (30 * 40 * 30 * 40) = 1,944
+q = inf.qui_quadrado([[10, 20], [20, 20]])  # conta à mão: 70 * (200, 400)^2 / (30 * 40 * 30 * 40) = 1,944
 assert perto(q["qui2"], 1.9444) and q["gl"] == 1 and perto(q["p"], 0.1632) and q["valido"]
 assert perto(q["v_cramer"], math.sqrt(1.9444 / 70))
 assert not inf.qui_quadrado([[1, 2], [3, 1]])["valido"]  # esperado abaixo de 5: aproximação fraca
@@ -47,7 +47,7 @@ rc = inf.razao_chances(20, 80, 10, 90)  # (20 * 90) / (80 * 10) = 2,25
 assert perto(rc["valor"], 2.25) and rc["ic"][0] < 2.25 < rc["ic"][1] and perto(rc["ic"][0], 0.9973, 1e-2)
 assert inf.razao_chances(0, 10, 5, 5)["valor"] > 0  # casela zerada não quebra a conta
 
-w = inf.comparar_medias([1.0, 2, 3, 4, 5], [2.0, 4, 6, 8, 10])  # t = -3 / raiz(2,5); p conferido por integração numérica
+w = inf.comparar_medias([1.0, 2, 3, 4, 5], [2.0, 4, 6, 8, 10])  # t = -3 / raiz(2,5), p conferido por integração numérica
 assert perto(w["diferenca"], -3) and perto(w["t"], -1.8974) and perto(w["gl"], 5.8824) and perto(w["p_welch"], 0.10753)
 assert w["ic"][0] < -3 < w["ic"][1] and w["ic"][1] > 0  # o IC cruza o zero, coerente com p > 0,05
 assert inf.comparar_medias([1.0], [1.0, 2]) is None and inf.comparar_medias([1.0, 1], [1.0, 1]) is None
@@ -60,7 +60,7 @@ assert perto(inf.mcnemar(30, 10), inf.p_qui2(19 ** 2 / 40, 1), 1e-12)  # acima d
 assert avaliacao.teste_pareado(["alto", "baixo"], ["baixo", "baixo"], [True, True])["alto"] == {
     "so_a": 1, "so_b": 0, "p": 1.0}
 
-# o gabarito só pode entrar pela função oficial; indicadores_risco é a resposta pronta e nunca é lido aqui
+# o gabarito só pode entrar pela função oficial, indicadores_risco é a resposta pronta e nunca é lido aqui
 codigo = inspect.getsource(estatistica).lower()
 assert "desfechos_alunos" not in codigo and "indicadores_risco" not in codigo
 
@@ -78,6 +78,7 @@ assert estatistica._celula("=SOMA(A1)") == "'=SOMA(A1)" and estatistica._celula(
 banco.usar_esquema_de_teste("teste_estatistica")  # esquema próprio, recriado vazio: não mexe nos dados de verdade
 importar()
 SENHAS = {login: senha for login, _, senha, _ in LOGINS_PADRAO}
+Espiada.app.config["SESSION_COOKIE_SECURE"] = False  # o cliente de teste fala HTTP
 api = Espiada.app.test_client()
 
 
@@ -99,7 +100,7 @@ geral = chama("/api/estatisticas")
 d = geral["descritiva"]["nota"]
 real = banco.consultar("""SELECT count(*) AS n, avg(v) AS media, stddev_samp(v) AS dp, min(v) AS mi, max(v) AS ma FROM
     (SELECT coalesce(nota_final, nota_parcial) AS v FROM registros_academicos) x WHERE v IS NOT NULL""")[0]
-assert d["n"] == real["n"] == 121307 and perto(d["media"], real["media"], .01) and perto(d["desvio"], real["dp"], .01), d
+assert d["n"] == real["n"] == 120155 and perto(d["media"], real["media"], .01) and perto(d["desvio"], real["dp"], .01), d
 assert d["minimo"] <= d["bigode_inf"] <= d["q1"] <= d["mediana"] <= d["q3"] <= d["bigode_sup"] <= d["maximo"], d
 for variavel, faixas in geral["histogramas"].items():
     assert len(faixas) == 20 and sum(f["n"] for f in faixas) == geral["descritiva"][variavel]["n"], variavel
@@ -126,18 +127,37 @@ assert perto(ev["tendencia"]["nota"], modelo_risco._inclinacao([p["ordem"] for p
 filtrado = chama("/api/estatisticas?periodo=3&semestre=2025.2")
 assert filtrado["descritiva"]["nota"]["n"] == banco.consultar("""
     SELECT count(*) AS n FROM registros_academicos r JOIN turmas t USING (turma_id) JOIN matriculas_curso mc USING (matricula_curso_id)
-     WHERE mc.periodo_atual = 3 AND t.ano_letivo = 2025 AND t.semestre_letivo = 2""")[0]["n"]
+     WHERE mc.ano_ingresso * 2 + mc.semestre_ingresso = 2025 * 2 + 2 - 2  -- 3º período em 2025.2: entrou em 2024.2
+       AND t.ano_letivo = 2025 AND t.semestre_letivo = 2""")[0]["n"]
+# o período é o da época: todo semestre, até o primeiro (2023.1), tem do 1º ao 8º
+assert all(chama(f"/api/estatisticas/descritiva?periodo={q}&semestre=2023.1")["nota"]["n"] > 0 for q in range(1, 9))
 assert d["moda"] == 100 and d["moda_repeticoes"] >= 2
 for l in estatistica.medidas("nota", {"periodo": 3}, {"perfil": "secretaria"}, "turma"):
     assert (l["moda"] is None) == (l["moda_repeticoes"] < 2), l  # sem valor repetido, não existe moda
 assert chama("/api/estatisticas?periodo=99")["descritiva"]["nota"] is None  # filtro sem dados não quebra
+
+# ---------- LGPD: grupo com menos de GRUPO_MINIMO alunos não aparece ----------
+K = estatistica.GRUPO_MINIMO
+sec = {"perfil": "secretaria"}
+assert all(l["alunos"] >= K for l in estatistica.medidas("nota", {"periodo": 3}, sec, "turma"))
+assert all(l["alunos"] >= K for l in estatistica.aprovacao("turma", {}, sec))
+# as turmas têm de 35 a 45 alunos; grupo pequeno é uma turma vista só por quem a refez (outro período na época)
+pequenas = banco.consultar(f"""SELECT r.turma_id, {estatistica.PERIODO_NA_EPOCA} AS periodo FROM registros_academicos r
+    JOIN turmas t USING (turma_id) JOIN matriculas_curso mc USING (matricula_curso_id)
+    GROUP BY 1, 2 HAVING count(DISTINCT r.matricula_curso_id) < %s ORDER BY 1, 2""", K)
+assert pequenas, "o dataset deveria ter um grupo com poucos alunos"
+filtro_pequeno = f"turma={pequenas[0]['turma_id']}&periodo={pequenas[0]['periodo']}"
+p = chama(f"/api/estatisticas?{filtro_pequeno}")
+assert p["grupo_minimo"] == K and p["descritiva"]["nota"] is None and p["aprovacao"]["disciplina"] == []
+assert all(f["n"] == 0 for faixas in p["histogramas"].values() for f in faixas) and p["evolucao"]["pontos"] == []
+assert chama(f"/api/estatisticas/exportar/aprovacao?{filtro_pequeno}").get_data(as_text=True) == "﻿"
 chama("/api/estatisticas?periodo=x", 400)
 assert chama("/api/estatisticas/descritiva?periodo=3")["nota"]["n"] > 0
 
 a = chama("/api/estatisticas/evasao")
-assert (a["alunos"], a["evasoes"]) == (5000, 640)
+assert (a["alunos"], a["evasoes"]) == (4020, 505)
 for f in a["fatores"]:
-    assert sum(g["evasoes"] for g in f["grupos"]) == 640 and sum(g["alunos"] for g in f["grupos"]) == 5000, f["nome"]
+    assert sum(g["evasoes"] for g in f["grupos"]) == 505 and sum(g["alunos"] for g in f["grupos"]) == 4020, f["nome"]
     assert f["teste"]["p_holm"] >= f["teste"]["p"] and f["teste"]["valido"], f["nome"]
 fatores = {f["chave"]: f for f in a["fatores"]}
 assert fatores["nota_baixa"]["razao_chances"]["valor"] > 3 and fatores["nota_baixa"]["teste"]["p_holm"] < .001
@@ -149,8 +169,11 @@ assert len(a["comparacoes"]) == 10 and all(c["ic"][0] <= c["diferenca"] <= c["ic
 # ---------- avaliação por grupo: só alunos do teste ----------
 assert chama("/api/estatisticas/avaliacao")["disponivel"] is False  # ainda sem modelo
 r = treino.treinar()
+assert not r["aprovado"]  # com estes dados o ganho sobre as regras não é garantido (ver teste_modelo)
+with banco.transacao() as con:  # para medir por grupo, a versão entra em uso à força, só neste esquema de teste
+    con.execute("UPDATE modelo_risco SET aprovado = TRUE WHERE modelo_id = %s", (r["id"],))
 g = chama("/api/estatisticas/avaliacao")
-assert g["disponivel"] and g["alunos_teste"] == 1000 and sum(p["alunos"] for p in g["por_periodo"]) == 1000
+assert g["disponivel"] and g["alunos_teste"] == 804 and sum(p["alunos"] for p in g["por_periodo"]) == 804
 assert sum(p["evasoes"] for p in g["por_periodo"]) == r["metricas"]["teste"]["evasoes"]
 primeiro = g["por_periodo"][0]
 assert not primeiro["suficiente"] and primeiro["auc_modelo"] is None  # o 1º período tem poucas evasões no teste
@@ -181,7 +204,7 @@ entra("professor@simpa.test")
 n_prof = banco.consultar("""SELECT count(*) AS n FROM registros_academicos r JOIN turmas t USING (turma_id)
     WHERE t.docente_id = 1 AND coalesce(r.nota_final, r.nota_parcial) IS NOT NULL""")[0]["n"]
 prof = chama("/api/estatisticas")
-assert prof["descritiva"]["nota"]["n"] == n_prof < 121307
+assert prof["descritiva"]["nota"]["n"] == n_prof < 120155
 minhas = {l["turma_id"] for l in banco.consultar("SELECT turma_id FROM turmas WHERE docente_id = 1")}
 opc = chama("/api/estatisticas/opcoes")
 assert {t["id"] for t in opc["turmas"]} == minhas
@@ -193,7 +216,7 @@ chama("/api/estatisticas/avaliacao", 403)
 for tabela in estatistica.SO_SECRETARIA:
     chama(f"/api/estatisticas/exportar/{tabela}", 403)
 
-# ---------- aluno: nada de visão agregada; a própria evolução continua na ficha ----------
+# ---------- aluno: nada de visão agregada, a própria evolução continua na ficha ----------
 entra("aluno@simpa.test")
 for url in ("", "/opcoes", "/descritiva", "/evasao", "/avaliacao", "/exportar/descritiva", "/exportar/fatores"):
     chama("/api/estatisticas" + url, 403)

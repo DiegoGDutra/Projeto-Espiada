@@ -96,9 +96,9 @@
             <tr><th>Ano / semestre</th><td>2026/2</td></tr>
             <tr><th>Tecnologias</th><td>Python com Flask, PostgreSQL, Docker, HTML, CSS e JavaScript; arquitetura MVC</td></tr>
             <tr><th>Design</th><td>Design system próprio: fonte Poppins, ícones Lucide, tema claro e escuro, navegação por áreas e sub-abas, menu em gaveta e barra inferior no celular</td></tr>
-            <tr><th>Dados</th><td>Dataset sintético: 5000 alunos e 450 docentes de Engenharia de Software, semestres 2023-1 a 2026-2</td></tr>
+            <tr><th>Dados</th><td>Dataset sintético: 5000 alunos (4020 no curso e 980 formados) e 450 docentes de Engenharia de Software, semestres 2023-1 a 2026-2, com alunos do 1º ao 8º período em todo semestre</td></tr>
             <tr><th>Estatística</th><td>Medidas descritivas, histogramas, boxplots, intervalos de confiança, qui-quadrado, correlação, testes t de Welch, Mann-Whitney e McNemar, com correção de Holm; contas próprias em Python, sem biblioteca estatística</td></tr>
-            <tr><th>Segurança</th><td>Login com senha forte e bloqueio após 5 erros, acesso por perfil, registro de auditoria de cada chamada e limite de 10 alterações por função a cada 3 h</td></tr>
+            <tr><th>Segurança</th><td>Acesso só por HTTPS, nome e matrícula dos alunos cifrados no banco, login com senha forte, verificação em duas etapas por e-mail para quem tem e-mail de verificação cadastrado e bloqueio após 5 erros, acesso por perfil, registro de auditoria de cada chamada e limite de 10 alterações por função a cada 3 h</td></tr>
             <tr><th>Relatórios e avisos</th><td>Relatórios por curso, turma e aluno em CSV e PDF; aviso de alto risco à coordenação pelo Telegram (opcional), sem repetir o aluno em 24 h</td></tr>
             <tr><th>Modelos</th><td>Risco de evasão por regressão logística e tendência de nota e frequência por regressão linear, ambos com aprendizado supervisionado, testados em alunos que ficaram de fora do treino</td></tr>
             <tr><th>Repositório</th><td><a href="https://github.com/DiegoGDutra/Projeto-Espiada" rel="noopener">github.com/DiegoGDutra/Projeto-Espiada</a></td></tr>
@@ -121,10 +121,9 @@
       <section>
         <div class="tabela">
           <table>
-            <tr><th>Instituição</th><td>UniEVANGÉLICA — Anápolis (GO)</td></tr>
+            <tr><th>Instituição</th><td><span data-inst="nome">UniEVANGÉLICA</span> — <span data-inst="cidade">Anápolis (GO)</span></td></tr>
             <tr><th>Curso</th><td>Inteligência Artificial</td></tr>
             <tr><th>Período / turma</th><td>2º período</td></tr>
-            <tr><th>Professor(a) orientador(a)</th><td>Éder Silva</td></tr>
           </table>
         </div>
       </section>
@@ -193,12 +192,12 @@
       <section>
         <h3>1. Introdução e controlador</h3>
         <p>Esta Política explica como o Espiada coleta, usa, armazena e protege dados pessoais, conforme a <a href="https://www.stj.jus.br/sites/portalp/Leis-e-normas/lei-geral-de-protecao-de-dados-pessoais-lgpd" target="_blank" rel="noopener">Lei Geral de Proteção de Dados (LGPD — Lei nº 13.709/2018)</a>.</p>
-        <p>No ambiente acadêmico, os responsáveis pelo tratamento são os autores do projeto (aba Equipe). Em uso real, o <strong>controlador</strong> seria a instituição de ensino: UniEVANGÉLICA (CNPJ <span class="placeholder">[CNPJ]</span>).</p>
+        <p>No ambiente acadêmico, os responsáveis pelo tratamento são os autores do projeto (aba Equipe). Em uso real, o <strong>controlador</strong> seria a instituição de ensino: <span data-inst="nome">UniEVANGÉLICA.</span></p>
       </section>
       <section>
         <h3>2. Dados tratados</h3>
         <ul>
-          <li><strong>Usuários do sistema:</strong> e-mail de login, nome, perfil (aluno, professor ou secretaria) e senha, guardada apenas como hash.</li>
+          <li><strong>Usuários do sistema:</strong> e-mail de login, nome, perfil (aluno, professor ou secretaria) e senha, guardada apenas como hash; e, se cadastrado, o e-mail que recebe o código de verificação do login (o código também fica só como hash e vale 10 minutos).</li>
           <li><strong>Identificação do aluno:</strong> nome, matrícula, data de nascimento, gênero autodeclarado e curso.</li>
           <li><strong>Dados acadêmicos:</strong> notas, frequência, faltas, reprovações, situação em cada disciplina e período atual.</li>
           <li><strong>Localização:</strong> cidade onde o aluno mora e a distância até o campus.</li>
@@ -234,7 +233,7 @@
       <section>
         <h3>6. Compartilhamento</h3>
         <p>Os dados não são vendidos nem compartilhados com terceiros. Ficam no servidor do próprio sistema. A única exceção é opcional: se a instituição ligar os avisos de alto risco, a matrícula e o período de quem está em risco alto, sem o nome, são enviados à coordenação pelo Telegram, um serviço externo.</p>
-        <p>As estatísticas e os arquivos CSV trazem só resultados agregados, sem nome nem matrícula. O professor vê apenas os das próprias turmas. Em grupos pequenos, um resultado agregado ainda pode permitir identificar alguém, por isso esses arquivos não devem ser divulgados.</p>
+        <p>As estatísticas e os arquivos CSV trazem só resultados agregados, sem nome nem matrícula. O professor vê apenas os das próprias turmas. Grupos com menos de 5 alunos ficam de fora, para que um resultado agregado não permita identificar ninguém. Mesmo assim, esses arquivos não devem ser divulgados.</p>
         <p>A explicação da predição usa um modelo de linguagem (LLM), o <strong>qwen3:4b</strong>, rodando no próprio servidor pelo Ollama: nenhum dado é enviado para a nuvem. Ele recebe os indicadores acadêmicos, o resumo por semestre, os comentários do aluno e o nível definido pelo modelo estatístico, sem a chance de evasão e sem nome, matrícula ou endereço.</p>
         <p>A LLM foi usada apenas em <strong>testes locais</strong>. Os dados enviados a ela <strong>ainda não passaram por tratamento de acordo com a LGPD</strong>.</p>
       </section>
@@ -243,12 +242,13 @@
         <ul>
           <li>Senhas guardadas apenas como hash, nunca em texto puro.</li>
           <li>Controle de acesso por perfil: cada usuário recebe só os alunos que pode ver.</li>
-          <li>Cookie de sessão protegido contra leitura por scripts e contra uso a partir de outros sites.</li>
+          <li>Acesso só por HTTPS: os dados e o cookie de sessão viajam criptografados. O cookie também é protegido contra leitura por scripts e contra uso a partir de outros sites.</li>
+          <li>Nome e matrícula dos alunos ficam cifrados no banco de dados. A chave fica fora do banco, então uma cópia dele sozinha não revela quem é quem.</li>
           <li>Bloqueio de 15 minutos após 5 senhas erradas seguidas.</li>
           <li>Registro de auditoria de cada uso do sistema, consultado só pela secretaria, e limite de 10 alterações pela mesma função a cada 3 horas, por usuário.</li>
           <li>Notas e frequência não podem ser alteradas por nenhuma tela do sistema.</li>
         </ul>
-        <p>Os dados são mantidos enquanto durar o vínculo do aluno com a instituição, ou pelo prazo legal de guarda: <span class="placeholder">[prazo definido pela instituição]</span>.</p>
+        <p>Os dados são mantidos enquanto durar o vínculo do aluno com a instituição, ou pelo prazo legal de guarda: <span class="placeholder" data-inst="prazo_guarda">[prazo definido pela instituição]</span>.</p>
       </section>
       <section>
         <h3>8. Direitos do titular</h3>
@@ -290,7 +290,7 @@
       <section>
         <p>Para dúvidas sobre o sistema, sobre estes Termos ou para exercer seus direitos de titular:</p>
         <ul>
-          <li><strong>Encarregado pelo tratamento de dados (DPO):</strong> Diego Garcez - garcezdutradiego@gmail.com</li>
+          <li><strong>Encarregado pelo tratamento de dados (DPO):</strong> <span data-inst="encarregado">Diego Garcez</span> - <span data-inst="email_encarregado">garcezdutradiego@gmail.com</span></li>
         </ul>
         <p>O encarregado é a pessoa que recebe os pedidos dos titulares e se comunica com a Autoridade Nacional de Proteção de Dados (ANPD), conforme o art. 41 da LGPD.</p>
         <p>Se a sua solicitação não for atendida, você pode recorrer à ANPD pelo site <a href="https://www.gov.br/anpd" rel="noopener">gov.br/anpd</a>.</p>
@@ -304,6 +304,13 @@
   </main>
 
   <script>
+    // Dados institucionais preenchidos pela secretaria (área Config.), sem eles, fica o texto da página
+    fetch('/api/instituicao').then(r => r.ok ? r.json() : {}).then(d => {
+      for (const el of document.querySelectorAll('[data-inst]')) {
+        if (d[el.dataset.inst]) { el.textContent = d[el.dataset.inst]; el.classList.remove('placeholder'); }
+      }
+    }).catch(() => {});
+
     // Abas: a aba aberta fica no endereço (#privacidade, #cookies...), então o rodapé pode linkar direto.
     const abas = [...document.querySelectorAll('[role="tab"]')];
 

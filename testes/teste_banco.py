@@ -52,5 +52,31 @@ assert recusa("INSERT INTO predicao_ia (matricula_curso_id, nivel_risco, origem)
 con.execute("""INSERT INTO predicao_ia (matricula_curso_id, nivel_risco, origem, modelo, entrada_hash, detalhes)
                VALUES (1, 'alto', 'llm', 'qwen3:4b', 'abc', '{}')""")
 
+# ---------- nome e matrícula do aluno ficam cifrados no disco ----------
+bruto = con.execute("SELECT * FROM alunos_cifrados WHERE aluno_id = 1").fetchone()
+assert "codigo_academico" not in bruto and "nome_sintetico" not in bruto, "a tabela não tem colunas abertas"
+assert b"AES0001" not in bytes(bruto["codigo_cifrado"]) and b"Estudante" not in bytes(bruto["nome_cifrado"])
+assert con.execute("SELECT codigo_academico, nome_sintetico FROM alunos WHERE aluno_id = 1").fetchone() == \
+    {"codigo_academico": "AES0001", "nome_sintetico": "Estudante 001"}, "a view decifra com a chave"
+assert con.execute("SELECT aluno_id FROM alunos WHERE codigo_academico = 'AES0001'").fetchone()["aluno_id"] == 1
+con.execute("INSERT INTO alunos VALUES (3, 'AES0003', 'Estudante 001', '2000-01-01', 'X', 'X')")
+mesmo_nome = [bytes(l["nome_cifrado"]) for l in con.execute("SELECT nome_cifrado FROM alunos_cifrados WHERE aluno_id IN (1, 3)")]
+assert mesmo_nome[0] != mesmo_nome[1] and mesmo_nome[0][16:32] != mesmo_nome[1][16:32], \
+    "o mesmo nome não deixa o mesmo rastro (IV aleatório)"
+
+
+def le_com(opcoes):
+    """Tenta ler a view com outra chave (ou sem chave): tem de falhar."""
+    with psycopg.connect(banco.URL, options=f"-c search_path=teste_banco {opcoes}") as outra:
+        try:
+            outra.execute("SELECT codigo_academico, nome_sintetico FROM alunos").fetchall()
+        except psycopg.Error as e:
+            return str(e)
+    return None
+
+
+assert le_com("-c espiada.chave=ChaveErrada123"), "chave errada não lê"
+assert "chave dos dados" in (le_com("") or ""), "sem chave não lê, e a mensagem diz o que falta"
+
 con.close()
 print("ok: todas as regras do banco funcionam")

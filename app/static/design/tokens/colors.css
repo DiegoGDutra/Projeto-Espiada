@@ -1,4 +1,4 @@
-/* Espiada — color tokens. Brand values sampled from espiada-logo.png; UI neutrals + soft semantics sampled from the reference dashboard screenshots. */
+/* Espiada, color tokens. Brand values sampled from espiada-logo.png, UI neutrals + soft semantics sampled from the reference dashboard screenshots. */
 :root{
 /* Brand */
 --esp-navy-950:#0E1236;--esp-navy-900:#151A4D;--esp-navy-800:#1F2563;--esp-navy-700:#2C3478;--esp-navy-100:#E6E8F3;
@@ -25,7 +25,7 @@
 --border-subtle:var(--neutral-200);--border-default:var(--neutral-300);--border-strong:var(--neutral-400);--border-dashed:var(--neutral-400);
 --action-primary:var(--esp-navy-900);--action-primary-hover:var(--esp-navy-800);--action-primary-press:var(--esp-navy-950);--action-primary-text:#FFFFFF;
 --action-accent:var(--esp-blue-500);--action-accent-hover:var(--blue-700);
---focus-ring:rgba(31,139,255,.32);
+--focus-ring:rgba(31,139,255,.32);--surface-selection:var(--esp-blue-100);
 --status-success:var(--green-500);--status-success-soft:var(--green-100);--status-success-text:#256B29;
 --status-info:var(--blue-500);--status-info-soft:var(--blue-100);--status-info-text:var(--blue-700);
 --status-danger:var(--red-500);--status-danger-soft:var(--red-100);--status-danger-text:var(--red-700);
@@ -44,7 +44,7 @@ color-scheme:dark;
 --surface-card:#1B1C20;--surface-panel:#16171A;--surface-sunken:#202126;--surface-hover:#24252B;--surface-inverse:#F5F5F5;
 --surface-rail:#0B0D24;--surface-sidebar:#141518;
 --text-strong:#F5F5F5;--text-body:#D9D9DB;--text-muted:#9A9BA3;--text-subtle:#9A9BA3;--text-link:#8EC0F5;--action-accent-hover:#B9DAFA;--serie-1:#8B97F0;--serie-2:#F2875F;--text-ghost:#45464D;--text-inverse:#111111;--text-brand:#C9CDF2;
---border-subtle:#25262C;--border-default:#2E3036;--border-strong:#3B3D44;--border-dashed:#3B3D44;
+--surface-selection:var(--esp-blue-800);--border-subtle:#25262C;--border-default:#2E3036;--border-strong:#3B3D44;--border-dashed:#3B3D44;
 --action-primary:#F5F5F5;--action-primary-hover:#FFFFFF;--action-primary-press:#D9D9D9;--action-primary-text:#111111;
 --status-success-soft:rgba(83,179,85,.16);--status-success-text:#8FD68F;
 --status-info-soft:rgba(57,145,233,.18);--status-info-text:#8EC0F5;

@@ -60,8 +60,9 @@ def turma(turma_id, usuario):
                if a["matricula"] in {r["matricula"] for r in registros}}
     riscos = _riscos(list(resumos.values()))
     for r in registros:
-        r["risco"] = ROTULO[riscos[r["matricula"]]["risco"]]
-        r["chance"] = _pct(riscos[r["matricula"]])
+        risco = riscos.get(r["matricula"])  # formado não está na lista e não tem risco
+        r["risco"] = ROTULO[risco["risco"]] if risco else "Formado"
+        r["chance"] = _pct(risco) if risco else None
     notas = [r["nota"] for r in registros if r["nota"] is not None]
     freqs = [r["frequencia"] for r in registros if r["frequencia"] is not None]
 
@@ -70,7 +71,7 @@ def turma(turma_id, usuario):
 
     return {"titulo": f"Relatório da turma {t['codigo_turma']}: {t['disciplina']}",
             "resumo": [("Docente", t["docente"]), ("Semestre", t["semestre"]), ("Turno", t["turno"]),
-                       ("Alunos", len(resumos)), ("Nota média", media(notas)), ("Frequência média (%)", media(freqs)),
+                       ("Alunos", len({r["matricula"] for r in registros})), ("Nota média", media(notas)), ("Frequência média (%)", media(freqs)),
                        ("Aprovados", sum(r["situacao"] == "APROVADO" for r in registros)),
                        ("Reprovados", sum(r["situacao"].startswith("REPROVADO") for r in registros)),
                        *_contagem(riscos.values()), _gerado()],

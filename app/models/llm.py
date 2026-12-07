@@ -1,7 +1,7 @@
 """LLM local (Ollama) que opina sobre o risco de evasão de um aluno.
 
 Não é chat: o prompt é fixo, o conteúdo vem do próprio sistema (indicadores anonimizados) e a resposta é um
-JSON com formato obrigatório. Este módulo não grava nada no banco; quem decide o que fazer com a opinião é o
+JSON com formato obrigatório. Este módulo não grava nada no banco, quem decide o que fazer com a opinião é o
 predicao.py. Usado só em testes locais: os dados enviados não passaram por tratamento de acordo com a LGPD.
 Configuração por variáveis de ambiente (detalhes no readme.md, seção "A LLM"):
   OLLAMA_URL (padrão http://localhost:11434), OLLAMA_MODEL (padrão qwen3:4b), OLLAMA_TIMEOUT (segundos).
@@ -16,7 +16,7 @@ MODELO = os.environ.get("OLLAMA_MODEL", "qwen3:4b")
 TIMEOUT_S = float(os.environ.get("OLLAMA_TIMEOUT", "120"))  # a 1ª chamada carrega o modelo na memória e demora
 PROMPT_VERSAO = "3"  # mude ao editar o PROMPT: entra no hash, e as predições antigas voltam a ser recalculadas
 NIVEIS = ("baixo", "medio", "alto")
-MANTER_CARREGADO = "30m"  # o Ollama descarrega o modelo após 5 min parado; assim cliques seguidos não recarregam
+MANTER_CARREGADO = "30m"  # o Ollama descarrega o modelo após 5 min parado, assim cliques seguidos não recarregam
 
 # temperatura 0 e seed fixa: mesma entrada, mesma resposta. num_ctx e num_predict pequenos poupam memória de vídeo
 OPCOES = {"temperature": 0, "seed": 42, "num_ctx": 4096, "num_predict": 300}
@@ -65,7 +65,7 @@ def _erro_ollama(e):
 
 
 def verificar():
-    """Confere se o Ollama responde e se o modelo está baixado; 503 se não."""
+    """Confere se o Ollama responde e se o modelo está baixado, 503 se não."""
     try:
         _cliente().show(MODELO)
     except ErroModelo:
@@ -76,7 +76,7 @@ def verificar():
 
 def avaliar(contexto):
     """Pergunta à LLM o nível de risco do aluno. contexto: dict anonimizado (predicao.entrada_llm).
-    Devolve {"nivel", "comentario", "modelo"}. ErroModelo 503 se o Ollama não responde; 502 se a resposta não vale."""
+    Devolve {"nivel", "comentario", "modelo"}. ErroModelo 503 se o Ollama não responde, 502 se a resposta não vale."""
     mensagens = [
         {"role": "system", "content": PROMPT},
         {"role": "user", "content": "<dados_do_aluno>\n" + json.dumps(contexto, ensure_ascii=False)

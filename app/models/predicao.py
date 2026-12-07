@@ -19,7 +19,7 @@ HISTORICO_MINIMO = 8     # registros acadêmicos mínimos para o aluno poder ser
 LLM_PASSO_MAXIMO = 1     # quantos níveis a LLM pode se afastar do nível das regras (2 = sem limite)
 FALHAS_SEGUIDAS_MAX = 3  # no recálculo em lote, a LLM falhar tantas vezes seguidas interrompe tudo
 
-# (campo, regra, peso padrão, descrição). O peso em uso vem da tabela pesos_regras (aba Config.); o daqui é o padrão.
+# (campo, regra, peso padrão, descrição). O peso em uso vem da tabela pesos_regras (aba Config.), o daqui é o padrão.
 REGRAS = [
     ("freq", lambda v: v < FREQ_CORTE, 2, f"Frequência abaixo de {FREQ_CORTE}%"),
     ("nota", lambda v: v < 60, 2, "Nota média abaixo de 60"),
@@ -30,7 +30,7 @@ REGRAS = [
 
 
 PESO_MAXIMO = 5
-_pesos = None  # cache dos pesos do banco: calcular_risco roda para 5000 alunos; zera ao salvar (app de um processo só)
+_pesos = None  # cache dos pesos do banco: calcular_risco roda para 5000 alunos, zera ao salvar (app de um processo só)
 
 
 def pesos():
@@ -90,7 +90,7 @@ def limites_duros(aluno):
 
 
 def aplicar_regras_duras(aluno, nivel):
-    """Devolve (nível final, frases que explicam o ajuste; lista vazia se não houve)."""
+    """Devolve (nível final, frases que explicam o ajuste, lista vazia se não houve)."""
     piso, teto = limites_duros(aluno)
     final = _limitar(nivel, piso, teto)
     if final == nivel:
@@ -137,7 +137,7 @@ def _por_semestre(matricula):
 
 
 def entrada_llm(aluno, base, nivel_modelo=None):
-    """Contexto enviado à LLM. Anonimizado: sem nome, matrícula, endereço ou outro identificador; só indicadores,
+    """Contexto enviado à LLM. Anonimizado: sem nome, matrícula, endereço ou outro identificador, só indicadores,
     resumo por semestre, comentários do aluno (texto livre, tratado como dado), a pré-análise das regras e, se houver
     modelo treinado, o nível que ele definiu. A chance de evasão nunca entra: o aluno lê o comentário e não pode vê-la."""
     contexto = {
@@ -170,7 +170,7 @@ def hash_entrada(contexto, previsao=None):
 
 
 def _decidir(aluno, base, nivel_llm):
-    """Nível final: a LLM opina, mas só se afasta LLM_PASSO_MAXIMO níveis do das regras; depois as regras duras
+    """Nível final: a LLM opina, mas só se afasta LLM_PASSO_MAXIMO níveis do das regras, depois as regras duras
     são aplicadas de novo. Devolve (nível, ajustes novos)."""
     ancora = NIVEIS.index(base["risco"])
     indice = min(max(NIVEIS.index(nivel_llm), ancora - LLM_PASSO_MAXIMO), ancora + LLM_PASSO_MAXIMO)
@@ -181,7 +181,7 @@ def analisar(matricula, aluno, forcar=True, avisar=True):
     """Gera e guarda a predição do aluno. aluno: o resumo de alunos.buscar(). Com modelo treinado, ele define o nível
     e a chance de evasão, e a LLM só escreve o comentário. Se a LLM falhar, guarda o cálculo sem comentário e devolve
     o motivo em "aviso". forcar=False reaproveita a última predição da LLM quando a entrada não mudou (é o que o
-    recálculo em lote usa); o botão de gerar predição força. avisar=False deixa o aviso de alto risco para quem chamou
+    recálculo em lote usa), o botão de gerar predição força. avisar=False deixa o aviso de alto risco para quem chamou
     (o lote manda um aviso só no fim)."""
     base = calcular_risco(aluno)
     previsao = modelo_risco.prever([matricula]).get(matricula)
@@ -216,7 +216,7 @@ JUSTIFICATIVA_MAX = 1000
 
 
 def alterar(matricula, aluno, nivel, justificativa, login):
-    """Alteração manual do nível (secretaria ou professor da turma; quem chama confere o acesso). Vira uma linha nova
+    """Alteração manual do nível (secretaria ou professor da turma, quem chama confere o acesso). Vira uma linha nova
     com origem 'manual', que vale até alguém gerar outra predição. As regras duras continuam valendo: um nível fora
     do piso e do teto delas é recusado."""
     if nivel not in NIVEIS:
@@ -288,7 +288,7 @@ def salvar(matricula, resultado, entrada_hash=None):
                                      entrada_hash, detalhes, probabilidade, modelo_risco_id, alterada_por, justificativa)
             SELECT matricula_curso_id, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s
               FROM matriculas_curso JOIN alunos USING (aluno_id)
-             WHERE codigo_academico = %s""",
+             WHERE codigo_cifrado = cifrar(%s)""",
                     (resultado["risco"], resultado["score"], resultado.get("comentario"),
                      resultado.get("origem", "regras"), resultado.get("modelo"), entrada_hash, detalhes,
                      resultado.get("probabilidade"), resultado.get("modelo_risco_id"),
@@ -301,7 +301,7 @@ def _linhas(matricula, limite=None):  # None = sem limite (LIMIT NULL)
                p.alterada_por, p.justificativa, p.origem, p.modelo, p.entrada_hash, p.detalhes,
                p.probabilidade, p.modelo_risco_id
           FROM predicao_ia p JOIN matriculas_curso USING (matricula_curso_id) JOIN alunos a USING (aluno_id)
-         WHERE a.codigo_academico = %s ORDER BY p.predicao_id DESC LIMIT %s""", matricula, limite)
+         WHERE a.codigo_cifrado = cifrar(%s) ORDER BY p.predicao_id DESC LIMIT %s""", matricula, limite)
     for linha in linhas:
         linha["detalhes"] = json.loads(linha["detalhes"]) if linha["detalhes"] else None
     return linhas
@@ -312,9 +312,9 @@ def historico(matricula):
 
 
 def historico_do_aluno(matricula):
-    """Histórico como o próprio aluno pode ver: sem a porcentagem, sem quem alterou manualmente (login da equipe; a
+    """Histórico como o próprio aluno pode ver: sem a porcentagem, sem quem alterou manualmente (login da equipe, a
     justificativa ele vê: revisão, art. 20 da LGPD) e sem o comentário antigo que podia citar a porcentagem. Até o
-    prompt 2, a LLM recebia a chance de evasão; as linhas dessa época não têm "prompt_versao" nos detalhes."""
+    prompt 2, a LLM recebia a chance de evasão, as linhas dessa época não têm "prompt_versao" nos detalhes."""
     linhas = [{c: v for c, v in linha.items() if c not in ("probabilidade", "alterada_por")} for linha in historico(matricula)]
     for linha in linhas:
         if linha["modelo_risco_id"] and not (linha["detalhes"] or {}).get("prompt_versao"):
@@ -340,8 +340,8 @@ def ultimas_por_aluno():
 
 
 def risco_atual(aluno, ultima_predicao, previsao=None):
-    """Risco que as telas mostram: a alteração manual, se for a última predição; senão o do modelo treinado (com as
-    regras duras); sem modelo, o da última predição guardada; sem nenhuma, o calculado pelas regras.
+    """Risco que as telas mostram: a alteração manual, se for a última predição, senão o do modelo treinado (com as
+    regras duras), sem modelo, o da última predição guardada, sem nenhuma, o calculado pelas regras.
     previsao: item de modelo_risco.prever()."""
     if ultima_predicao and ultima_predicao["origem"] == "manual":
         return {"risco": aplicar_regras_duras(aluno, ultima_predicao["risco"])[0], "risco_origem": "manual",

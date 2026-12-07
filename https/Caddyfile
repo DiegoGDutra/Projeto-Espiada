@@ -1,0 +1,12 @@
+# HTTPS do Espiada (container https-espiada). O Caddy gera sozinho um certificado de uma autoridade local, guardada no
+# volume espiada_https, sem domínio e sem internet. http:// redireciona para https://. Ver o readme, seção HTTPS.
+{
+	local_certs
+	# acesso pelo IP não manda o nome do servidor (SNI): sem isto, o Caddy não sabe qual certificado usar
+	default_sni 127.0.0.1
+}
+
+localhost, 127.0.0.1 {
+	tls internal
+	reverse_proxy web:5000
+}

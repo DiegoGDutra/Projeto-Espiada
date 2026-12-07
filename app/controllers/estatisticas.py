@@ -1,4 +1,4 @@
-"""Rotas de estatística. Professor vê só as próprias turmas; fatores, comparações e avaliação são só da secretaria."""
+"""Rotas de estatística. Professor vê só as próprias turmas, fatores, comparações e avaliação são só da secretaria."""
 from flask import Blueprint, Response, jsonify, request, session
 
 from controllers.comum import exige

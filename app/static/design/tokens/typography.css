@@ -1,4 +1,4 @@
-/* Espiada — type tokens. Single family: Poppins (300–700). Scale follows the reference spec (Regular 16 / Medium 20 / SemiBold 36) plus dense dashboard sizes. */
+/* Espiada, type tokens. Single family: Poppins (300 a 700). Scale follows the reference spec (Regular 16 / Medium 20 / SemiBold 36) plus dense dashboard sizes. */
 :root{
 --font-sans:'Poppins',ui-sans-serif,system-ui,-apple-system,'Segoe UI',sans-serif;
 --font-mono:ui-monospace,'SF Mono',Menlo,Consolas,monospace;

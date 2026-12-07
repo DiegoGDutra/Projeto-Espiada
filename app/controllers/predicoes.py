@@ -55,7 +55,7 @@ def pesos():
 
 @bp.put("/api/config/pesos")
 def salvar_pesos():
-    """Corpo {regra: peso}. Vale para as próximas predições; o recálculo em lote aplica a todos."""
+    """Corpo {regra: peso}. Vale para as próximas predições, o recálculo em lote aplica a todos."""
     exige("secretaria")
     novos = ler_json()
     atuais = {p["regra"]: p["peso"] for p in predicao.listar_pesos()}
@@ -93,7 +93,7 @@ def avaliacao_do_modelo():
 @bp.cli.command("recalcular-predicoes")
 @click.option("--forcar", is_flag=True, help="reanalisa também quem não mudou desde a última análise")
 def recalcular_cli(forcar):
-    """Gera a predição (regras + LLM) de todos os alunos; quem não mudou é pulado."""
+    """Gera a predição (regras + LLM) de todos os alunos, quem não mudou é pulado."""
     criar_banco()
 
     def mostrar(r):

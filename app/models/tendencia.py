@@ -98,7 +98,7 @@ def _medidas(previsto, real, anterior):
             "direcao": round(sum(direcao(a, p) == direcao(a, r) for a, p, r in zip(anterior, previsto, real)) / n, 4)}
 
 
-@functools.cache  # ponytail: as notas só mudam pelo importador, antes do servidor subir; com dados vivos, limpar o cache
+@functools.cache  # ponytail: as notas só mudam pelo importador, antes do servidor subir, com dados vivos, limpar o cache
 def avaliar():
     """Treina nos 80%, prevê o semestre escondido dos 20% e compara com o gabarito. Um modelo por alvo."""
     historicos = _historicos()

@@ -11,13 +11,14 @@ sys.path[:0] = [str(RAIZ / "app"), str(RAIZ / "scripts")]  # o sistema fica em a
 
 import Espiada
 from importar import LOGINS_PADRAO, importar
-from models import avaliacao, banco, llm, notificacao, usuario
+from models import avaliacao, banco, llm, mfa, notificacao, usuario
 from models.banco import ErroModelo
 from models.predicao import calcular_risco
 
 banco.usar_esquema_de_teste("teste_api")  # esquema próprio, recriado vazio: não mexe nos dados de verdade
 qtd = importar()
-assert (qtd["alunos"], qtd["registros_academicos"], qtd["turmas"], qtd["usuario"]) == (5000, 121310, 2902, 5451), qtd
+assert (qtd["alunos"], qtd["registros_academicos"], qtd["turmas"], qtd["usuario"]) == (5000, 120158, 2851, 4471), qtd  # 980 formados sem login
+Espiada.app.config["SESSION_COOKIE_SECURE"] = False  # o cliente de teste fala HTTP
 api = Espiada.app.test_client()
 
 
@@ -46,7 +47,7 @@ def entra(login, senha=None, status=200):
 chama("GET", "/api/alunos", status=401)  # sem login, nada da API abre
 assert api.get("/interface.html").status_code == 302
 entra("secretaria@simpa.test", "errada", 401)
-assert entra("SECRETARIA@simpa.test")["perfil"] == "secretaria"  # login padrão; e-mail sem diferença de maiúscula
+assert entra("SECRETARIA@simpa.test")["perfil"] == "secretaria"  # login padrão, e-mail sem diferença de maiúscula
 assert api.get("/interface.html").status_code == 200
 for senha in ["Cur#1a", "SemEspecial1", "SEMMINUSC#1", "semmaiusc#1", "SemNumero#"]:
     chama("POST", "/api/usuarios", {"login": "x@simpa.test", "perfil": "aluno", "nome": "X", "senha": senha,
@@ -66,11 +67,55 @@ chama("POST", "/api/usuarios", {"login": "y@simpa.test", "perfil": "aluno", "nom
                                 "vinculo": "AES0001"}, 409)  # AES0001 já tem login (o padrão)
 assert "Teste" not in str(banco.consultar("SELECT senha_hash FROM usuario"))  # só hash
 
+# ---------- verificação em duas etapas (MFA): só para quem tem e-mail de verificação cadastrado ----------
+enviados = []
+mfa.enviar = lambda destino, codigo: enviados.append((destino, codigo))  # simula o SMTP
+chama("POST", "/api/usuarios", {"login": "z@simpa.test", "perfil": "secretaria", "nome": "Z", "senha": SENHA,
+                                "email_mfa": "sem-arroba"}, 400)
+chama("POST", "/api/usuarios", {"login": "bia@simpa.test", "perfil": "secretaria", "nome": "Bia", "senha": SENHA,
+                                "email_mfa": "Bia.Real@Exemplo.com"}, 201)
+chama("POST", "/api/usuarios", {"login": "caio@simpa.test", "perfil": "secretaria", "nome": "Caio", "senha": SENHA}, 201)
+mfa_cli = Espiada.app.test_client()
+assert mfa_cli.post("/api/login", json={"login": "caio@simpa.test", "senha": SENHA}).status_code == 200 and not enviados
+r = mfa_cli.post("/api/login", json={"login": "bia@simpa.test", "senha": SENHA})  # senha certa: falta o código
+assert r.status_code == 202 and r.get_json() == {"mfa": True, "destino": "b*******@exemplo.com"}, r.get_json()
+assert len(enviados) == 1 and enviados[0][0] == "bia.real@exemplo.com" and len(enviados[0][1]) == 6
+assert mfa_cli.get("/api/alunos").status_code == 401  # a sessão não abre só com a senha
+codigo = enviados[0][1]
+assert codigo not in str(banco.consultar("SELECT * FROM codigo_mfa"))  # no banco, só o hash
+errado = "000000" if codigo != "000000" else "111111"
+r = mfa_cli.post("/api/login/codigo", json={"codigo": errado})
+assert r.status_code == 401 and "restam 4" in r.get_json()["erro"], r.get_json()
+r = mfa_cli.post("/api/login/codigo", json={"codigo": codigo})
+assert r.status_code == 200 and r.get_json()["login"] == "bia@simpa.test" and mfa_cli.get("/api/alunos").status_code == 200
+assert mfa_cli.post("/api/login/codigo", json={"codigo": codigo}).status_code == 401  # já usado (e a sessão nova não pede)
+assert not banco.consultar("SELECT 1 FROM codigo_mfa")
+corpos = str(banco.consultar("SELECT login, corpo FROM auditoria WHERE funcao = 'auth.conferir_codigo'"))
+assert "bia@simpa.test" in corpos and codigo not in corpos and errado not in corpos  # o código nunca é gravado
+# código vencido não vale
+mfa_cli.post("/api/login", json={"login": "bia@simpa.test", "senha": SENHA})
+with banco.transacao() as con:
+    con.execute("UPDATE codigo_mfa SET expira_em = '2000-01-01 00:00:00'")
+assert "vencido" in mfa_cli.post("/api/login/codigo", json={"codigo": enviados[-1][1]}).get_json()["erro"]
+# código sem login antes: recusa
+assert Espiada.app.test_client().post("/api/login/codigo", json={"codigo": "123456"}).status_code == 401
+# a secretaria liga e desliga a verificação de outro usuário
+assert chama("PUT", "/api/usuarios/caio@simpa.test/email_mfa", {"email_mfa": "caio@exemplo.com"})["email_mfa"] == "caio@exemplo.com"
+assert mfa_cli.post("/api/login", json={"login": "caio@simpa.test", "senha": SENHA}).status_code == 202
+assert chama("PUT", "/api/usuarios/caio@simpa.test/email_mfa", {"email_mfa": ""})["email_mfa"] is None
+assert mfa_cli.post("/api/login", json={"login": "caio@simpa.test", "senha": SENHA}).status_code == 200
+chama("PUT", "/api/usuarios/ninguem@simpa.test/email_mfa", {"email_mfa": ""}, 404)
+# códigos errados contam para o bloqueio do login, como senhas erradas
+mfa_cli.post("/api/login", json={"login": "bia@simpa.test", "senha": SENHA})
+for _ in range(4):
+    mfa_cli.post("/api/login/codigo", json={"codigo": errado})
+assert mfa_cli.post("/api/login", json={"login": "bia@simpa.test", "senha": SENHA}).status_code == 429
+
 # ---------- secretaria vê tudo ----------
 assert chama("GET", "/api/cursos")[0]["nome"] == "Engenharia de Software"
 assert len(chama("GET", "/api/disciplinas")) == 40 and len(chama("GET", "/api/docentes")) == 450
 alunos = chama("GET", "/api/alunos")
-assert len(alunos) == 5000 and {a["risco"] for a in alunos} <= {"baixo", "medio", "alto"}
+assert len(alunos) == 4020 and {a["risco"] for a in alunos} <= {"baixo", "medio", "alto"}
 a = chama("GET", "/api/alunos/AES0001")
 assert a["matricula"] == "AES0001" and a["curso"] == "Engenharia de Software" and a["reclamacoes"] == 0, a
 assert a["disciplinas"] and all(0 <= d["nota_n1"] <= 100 for d in a["disciplinas"])
@@ -92,9 +137,11 @@ llm.avaliar = llm_fora
 chama("POST", "/api/alunos/AES0001/feedback", {"alvo": "curso"}, 403)  # feedback é do aluno
 assert "erro" in chama("GET", "/api/alunos/XYZ", status=404)
 chama("GET", "/api/inexistente", status=404)
+pagina = api.get("/pagina-que-nao-existe")  # fora da API, o 404 é a página do sistema, não JSON
+assert pagina.status_code == 404 and pagina.mimetype == "text/html" and "Página não encontrada" in pagina.get_data(as_text=True)
 chama("PUT", "/api/alunos/AES0001/desempenho", {"nota_n1": 100}, 404)  # nota não tem rota de escrita
 
-# ---------- avisos de alto risco: Telegram simulado; sem token, nada sai; falha no envio não marca o aluno ----------
+# ---------- avisos de alto risco: Telegram simulado, sem token, nada sai, falha no envio não marca o aluno ----------
 assert notificacao.avisar_altos(["AES0001"]) == 0 and not chama("GET", "/api/config/notificacoes")["configurada"]
 chama("POST", "/api/config/notificacoes/teste", status=400)
 os.environ.update(TELEGRAM_TOKEN="falso", TELEGRAM_CHAT_ID="1")
@@ -135,7 +182,7 @@ assert "Frequência" in chama("POST", f"/api/alunos/{faltoso}/predicao/alteracao
                              {"nivel": "baixo", "justificativa": "teste"}, 400)["erro"]
 chama("POST", "/api/alunos/XYZ/predicao/alteracao", {"nivel": "baixo", "justificativa": "teste"}, 404)
 
-# ---------- pesos das regras: só a secretaria muda; valem na hora para o cálculo por regras ----------
+# ---------- pesos das regras: só a secretaria muda, valem na hora para o cálculo por regras ----------
 pesos = chama("GET", "/api/config/pesos")
 assert {p["regra"]: p["peso"] for p in pesos} == {"freq": 2, "nota": 2, "reprovacoes": 1, "reclamacoes": 1,
                                                   "distancia": 1} and all(p["peso"] == p["padrao"] for p in pesos)
@@ -151,13 +198,13 @@ assert calcular_risco(ruim)["score"] == 7
 
 # ---------- relatórios: curso, turma e aluno, em JSON e CSV ----------
 rel = chama("GET", "/api/relatorios/curso")
-assert len(rel["linhas"]) == 5000 and dict(rel["resumo"])["Alunos"] == 5000, rel["resumo"]
-assert sum(v for k, v in rel["resumo"] if k.startswith("Risco")) == 5000
+assert len(rel["linhas"]) == 4020 and dict(rel["resumo"])["Alunos"] == 4020, rel["resumo"]
+assert sum(v for k, v in rel["resumo"] if k.startswith("Risco")) == 4020
 assert {l["risco"] for l in rel["linhas"]} <= {"baixo", "médio", "alto"}
 csv = api.get("/api/relatorios/curso?formato=csv")
 texto = csv.get_data(as_text=True)
-assert csv.status_code == 200 and "attachment" in csv.headers["Content-Disposition"] and texto.startswith("\ufeffAlunos;5000")
-assert texto.count("\r\n") == 5000 + 1 + len(rel["resumo"]) + 1  # resumo, linha em branco, cabeçalho e alunos
+assert csv.status_code == 200 and "attachment" in csv.headers["Content-Disposition"] and texto.startswith("\ufeffAlunos;4020")
+assert texto.count("\r\n") == 4020 + 1 + len(rel["resumo"]) + 1  # resumo, linha em branco, cabeçalho e alunos
 turma_1 = banco.consultar("""SELECT min(turma_id) AS id FROM turmas t WHERE docente_id = 1  -- uma turma com alunos
                                AND EXISTS (SELECT 1 FROM registros_academicos r WHERE r.turma_id = t.turma_id)""")[0]["id"]
 turma_outro = banco.consultar("SELECT min(turma_id) AS id FROM turmas WHERE docente_id <> 1")[0]["id"]
@@ -173,13 +220,13 @@ chama("GET", "/api/relatorios/turma?turma=999999", status=404)
 chama("GET", "/api/relatorios/aluno?matricula=XYZ", status=404)
 chama("GET", "/api/relatorios/xyz", status=404)
 
-# ---------- recálculo em lote: só a secretaria; sem Ollama dá 503; com Ollama roda em segundo plano ----------
+# ---------- recálculo em lote: só a secretaria, sem Ollama dá 503, com Ollama roda em segundo plano ----------
 chama("POST", "/api/predicoes/recalcular", status=503)  # LLM fora do ar: avisa na hora e nem começa
 
 
 def recalcula():
     chama("POST", "/api/predicoes/recalcular", status=202)
-    for _ in range(1500):  # 5000 alunos: um lote leva perto de 1 minuto
+    for _ in range(1500):  # 4020 alunos: um lote leva perto de 1 minuto
         estado = chama("GET", "/api/predicoes/recalculo")
         if estado["estado"] != "rodando":
             return estado
@@ -195,9 +242,9 @@ estado = recalcula()
 assert estado["avisados"] > 0 and len(enviadas) == 1 + -(-estado["avisados"] // notificacao.POR_MENSAGEM), estado
 assert sum(m.count("\n• ") + m.startswith("• ") for m in enviadas[1:]) == estado["avisados"]
 assert chama("GET", "/api/config/notificacoes")["avisados_24h"] == estado["avisados"] + 1
-assert estado["estado"] == "concluido" and (estado["total"], estado["feitos"], estado["puladas"]) == (5000, 4998, 2), estado
+assert estado["estado"] == "concluido" and (estado["total"], estado["feitos"], estado["puladas"]) == (4020, 4018, 2), estado
 estado = recalcula()  # nada mudou desde a rodada anterior: todos pulados, nenhuma chamada nova à LLM
-assert (estado["feitos"], estado["puladas"], estado["falhas"]) == (0, 5000, 0), estado
+assert (estado["feitos"], estado["puladas"], estado["falhas"]) == (0, 4020, 0), estado
 assert estado["avisados"] == 0  # ninguém é avisado de novo em 24 h
 assert {x["risco_origem"] for x in chama("GET", "/api/alunos")} == {"llm", "manual"}  # as telas mostram a da LLM
 llm.avaliar = llm_fora  # LLM cai no meio do lote: 3 falhas seguidas interrompem
@@ -226,13 +273,13 @@ assert avaliacao.ic_proporcao(0, 20)[0] == 0 and avaliacao.ic_proporcao(20, 20)[
 assert avaliacao.ic_auc([3, 1, 2, 0], [True, True, False, False]) == [0.057, 1.0]  # DeLong feito à mão: 0,75 ± 0,693
 assert avaliacao.ic_auc([2, 1, 0], [True, False, False]) is None  # só 1 aluno que evadiu: sem variância para estimar
 av = chama("GET", "/api/avaliacao")
-assert (av["alunos"], av["evasoes"]) == (5000, 640) and av["acuracia_chute"] == 0.872, av
+assert (av["alunos"], av["evasoes"]) == (4020, 505) and av["acuracia_chute"] == 0.874, av
 regras = av["regras"]
 niveis = [calcular_risco(a)["risco"] for a in chama("GET", "/api/alunos")]  # as regras, calculadas por fora
 assert {n: d["alunos"] for n, d in regras["por_nivel"].items()} == {n: niveis.count(n) for n in ("baixo", "medio", "alto")}
-assert sum(d["evasoes"] for d in regras["por_nivel"].values()) == 640
+assert sum(d["evasoes"] for d in regras["por_nivel"].values()) == 505
 for m in regras["cortes"].values():
-    assert m["vp"] + m["fp"] + m["fn"] + m["vn"] == 5000 and m["vp"] + m["fn"] == 640, m
+    assert m["vp"] + m["fp"] + m["fn"] + m["vn"] == 4020 and m["vp"] + m["fn"] == 505, m
 assert regras["cortes"]["medio_ou_alto"]["revocacao"] >= regras["cortes"]["alto"]["revocacao"]  # corte frouxo pega mais
 assert 0.5 < regras["auc"] <= 1 and regras["roc"][0] == {"fpr": 0.0, "tpr": 0.0, "corte": None}
 assert (regras["roc"][-1]["fpr"], regras["roc"][-1]["tpr"]) == (1.0, 1.0)
@@ -243,7 +290,7 @@ for d in regras["por_nivel"].values():
 for m in regras["cortes"].values():
     for nome, ic in m["ic"].items():
         assert ic[0] <= m[nome] <= ic[1], (nome, m)
-assert av["llm"]["alunos"] > 4900 and not av["llm"]["amostra_pequena"]  # o recálculo acima deu predição de LLM a quase todos
+assert av["llm"]["alunos"] > 3900 and not av["llm"]["amostra_pequena"]  # o recálculo acima deu predição de LLM a quase todos
 assert av["llm"]["llm"]["alunos"] == av["llm"]["regras"]["alunos"] == av["llm"]["alunos"]  # mesmos alunos nos dois lados
 
 # ---------- aluno: só o próprio ----------
@@ -282,8 +329,8 @@ chama("POST", "/api/alunos/AES0001/feedback", ["não é objeto"], 400)
 entra("professor@simpa.test")
 meus = {r["codigo_academico"] for r in banco.consultar("""
     SELECT DISTINCT a.codigo_academico FROM registros_academicos JOIN turmas t USING (turma_id)
-      JOIN matriculas_curso USING (matricula_curso_id) JOIN alunos a USING (aluno_id) WHERE t.docente_id = 1""")}
-assert 0 < len(meus) < 5000 and {x["matricula"] for x in chama("GET", "/api/alunos")} == meus
+      JOIN matriculas_curso USING (matricula_curso_id) JOIN alunos a USING (aluno_id) WHERE t.docente_id = 1 AND status = 'ATIVO'""")}  # formado não aparece
+assert 0 < len(meus) < 4020 and {x["matricula"] for x in chama("GET", "/api/alunos")} == meus
 outro = next(f"AES{i:04}" for i in range(1, 5001) if f"AES{i:04}" not in meus)
 meu = min(meus)
 chama("GET", f"/api/alunos/{meu}")
@@ -353,6 +400,7 @@ entra("professor@simpa.test")
 chama("POST", f"/api/alunos/{meu}/predicao", status=201)  # outro usuário, outra cota
 # a janela é de 3 h: alterações mais antigas não contam
 from models import auditoria
+assert auditoria.falhas_de_login("ana@simpa.test", 15) == 5  # o bloqueio do login sai do banco, não da memória
 with banco.transacao() as con:
     for _ in range(10):
         con.execute("""INSERT INTO auditoria (login, metodo, caminho, funcao, status, criado_em)
@@ -365,12 +413,55 @@ with banco.transacao() as con:
 assert 29 <= auditoria.espera_minutos("z@simpa.test", "x.y") <= 31
 assert auditoria.espera_minutos("z@simpa.test", "x.outra") == 0
 
-# regras de risco: tudo ruim = alto com score 7; sem dado não conta
+# ---------- dados institucionais: a página Sobre lê sem login, só a secretaria altera ----------
+chama("PUT", "/api/config/instituicao", {"cnpj": "11222333000181"}, 403)  # professor (logado acima)
+chama("GET", "/api/usuarios", status=403)
+chama("PUT", "/api/usuarios/aluno@simpa.test/ativo", {"ativo": False}, 403)
+chama("POST", "/api/logout")
+inst = chama("GET", "/api/instituicao")
+assert inst["nome"] == "UniEVANGÉLICA" and inst["cnpj"] == "" and len(inst) == 6, inst
+entra("secretaria@simpa.test")
+for corpo in ({"cnpj": "11222333000182"}, {"cnpj": "123"}, {"email_encarregado": "nao-email"}, {"chute": "x"},
+              {"nome": 5}, {"prazo_guarda": "x" * 201}, {}):
+    chama("PUT", "/api/config/instituicao", corpo, 400)
+salvo = {c["campo"]: c for c in chama("PUT", "/api/config/instituicao", {"cnpj": "11222333000181", "prazo_guarda": " 5 anos "})}
+assert salvo["cnpj"]["valor"] == "11.222.333/0001-81" and salvo["prazo_guarda"]["valor"] == "5 anos"
+assert salvo["cnpj"]["alterado_por"] == "secretaria@simpa.test"
+assert chama("GET", "/api/instituicao")["cnpj"] == "11.222.333/0001-81"
+ultima = banco.consultar("""SELECT anterior FROM auditoria WHERE funcao = 'configuracoes.salvar_dados_institucionais'
+                             AND status = 200 ORDER BY auditoria_id DESC LIMIT 1""")[0]
+assert json.loads(ultima["anterior"]) == {"cnpj": "", "prazo_guarda": ""}
+
+# ---------- perfis de acesso: lista e desativação ----------
+todos = chama("GET", "/api/usuarios")
+assert todos["total"] > 4471 and len(todos["linhas"]) == 200
+assert [u["matricula"] for u in chama("GET", "/api/usuarios?busca=AES0002")["linhas"]] == ["AES0002"]
+secs = chama("GET", "/api/usuarios?perfil=secretaria")["linhas"]
+assert {"secretaria@simpa.test", "ana@simpa.test"} <= {u["login"] for u in secs} and all(u["perfil"] == "secretaria" for u in secs)
+assert chama("GET", "/api/usuarios?perfil=professor&busca=docente450@")["linhas"][0]["docente_id"] == 450
+chama("PUT", "/api/usuarios/secretaria@simpa.test/ativo", {"ativo": False}, 400)  # ninguém desativa a si mesmo
+chama("PUT", "/api/usuarios/ninguem@simpa.test/ativo", {"ativo": False}, 404)
+chama("PUT", "/api/usuarios/aluno@simpa.test/ativo", {"ativo": "não"}, 400)
+outro = Espiada.app.test_client()  # o aluno logado em outro navegador
+assert outro.post("/api/login", json={"login": "aluno@simpa.test", "senha": SENHAS["aluno@simpa.test"]}).status_code == 200
+assert outro.get("/api/alunos").status_code == 200
+assert chama("PUT", "/api/usuarios/ALUNO@simpa.test/ativo", {"ativo": False})["ativo"] is False
+assert outro.get("/api/alunos").status_code == 401  # quem estava logado cai na próxima chamada
+r = outro.post("/api/login", json={"login": "aluno@simpa.test", "senha": SENHAS["aluno@simpa.test"]})
+assert r.status_code == 403 and "desativado" in r.get_json()["erro"]
+assert outro.post("/api/login", json={"login": "aluno@simpa.test", "senha": "Errada#1"}).status_code == 401  # senha errada não revela
+assert chama("PUT", "/api/usuarios/aluno@simpa.test/ativo", {"ativo": True})["ativo"] is True
+assert outro.post("/api/login", json={"login": "aluno@simpa.test", "senha": SENHAS["aluno@simpa.test"]}).status_code == 200
+mudancas = banco.consultar("""SELECT anterior, corpo FROM auditoria WHERE funcao = 'configuracoes.definir_ativo'
+                               AND status = 200 ORDER BY auditoria_id""")
+assert [json.loads(m["anterior"]) for m in mudancas] == [{"ativo": True}, {"ativo": False}]
+
+# regras de risco: tudo ruim = alto com score 7, sem dado não conta
 ruim = {"freq": 50, "nota": 40, "reprovacoes": 2, "reclamacoes": 1, "distancia": 80}
 assert calcular_risco(ruim)["score"] == 7 and calcular_risco(ruim)["risco"] == "alto"
 assert calcular_risco(dict.fromkeys(ruim))["risco"] == "baixo"
 
-# regras duras valem acima da pontuação: frequência < 75% força "alto"; histórico curto limita a "médio"
+# regras duras valem acima da pontuação: frequência < 75% força "alto", histórico curto limita a "médio"
 bom = {"freq": 70, "nota": 90, "reprovacoes": 0, "reclamacoes": 0, "distancia": 10, "registros": 25}
 assert calcular_risco(bom)["score"] == 2 and calcular_risco(bom)["risco"] == "alto"  # 2 pontos, mas a frequência força
 assert calcular_risco(bom | {"registros": 5})["risco"] == "medio"  # calouro com frequência baixa: o histórico vence

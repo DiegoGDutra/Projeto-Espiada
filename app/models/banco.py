@@ -1,6 +1,6 @@
 """Conexão com o PostgreSQL e as funções que todos os models usam para ler e gravar.
 
-O endereço do banco vem da variável DATABASE_URL; sem ela, usa o do docker-compose.yml.
+O endereço do banco vem da variável DATABASE_URL, sem ela, usa o do docker-compose.yml.
 """
 import atexit
 import os
@@ -13,6 +13,9 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 URL = os.environ.get("DATABASE_URL", "postgresql://espiada:espiada@127.0.0.1:5432/espiada")
+# chave que decifra nome e matrícula dos alunos (ver schema.sql). Sem CHAVE_DADOS, vale a de desenvolvimento.
+# Só letras e números: ela vai nas opções da conexão. Trocar a chave depois de importar deixa os dados ilegíveis.
+CHAVE = os.environ.get("CHAVE_DADOS") or "EspiadaDesenvolvimento2026"
 ESQUEMA = "public"  # os testes trocam por um esquema só deles (usar_esquema_de_teste)
 SCHEMA = Path(__file__).resolve().parent.parent / "schema.sql"
 _pool, _trava_pool = None, threading.Lock()
@@ -27,17 +30,19 @@ class ErroModelo(Exception):
 
 
 def _opcoes():
-    return {"row_factory": dict_row, "options": f"-c search_path={ESQUEMA}"}
+    # jit=off: o PostgreSQL compilava as consultas grandes (lista de alunos, estatística) a cada pedido e gastava nisso
+    # 2/3 do tempo (356 de 554 ms na lista). JIT só compensa em consultas analíticas longas, não em telas web.
+    return {"row_factory": dict_row, "options": f"-c search_path={ESQUEMA} -c jit=off -c espiada.chave={CHAVE}"}
 
 
 def conectar():
-    """Conexão nova e avulsa (importador, criação das tabelas); `with conectar() as con:` grava tudo no fim
+    """Conexão nova e avulsa (importador, criação das tabelas), `with conectar() as con:` grava tudo no fim
     (ou desfaz se der erro) e fecha. O dia a dia do app usa o pool, em consultar() e transacao()."""
     return psycopg.connect(URL, **_opcoes())
 
 
 def _do_pool():
-    """Empresta uma conexão do pool. Abrir conexão no PostgreSQL custa dezenas de ms; o pool abre poucas e
+    """Empresta uma conexão do pool. Abrir conexão no PostgreSQL custa dezenas de ms, o pool abre poucas e
     reaproveita (o recálculo em lote faz 4 consultas por aluno). Nasce no primeiro uso, já no esquema certo."""
     global _pool
     with _trava_pool:

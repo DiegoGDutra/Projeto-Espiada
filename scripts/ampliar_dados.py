@@ -1,9 +1,14 @@
 """Amplia o dataset sintético de dados/ para TOTAL_ALUNOS alunos, mantendo a proporção de 18 docentes a cada 200 alunos.
 
-Os registros originais (alunos 1-120, docentes 1-18, turmas 1-320) ficam intactos; o resto é gerado de novo a cada
+Os registros originais (alunos 1-120, docentes 1-18, turmas 1-320) ficam intactos, o resto é gerado de novo a cada
 execução, com semente fixa (mesma saída sempre). Segue as regras do dataset original: nota final = 0,3·N1 + 0,3·N2 +
 0,4·projeto, aprovação com nota >= 60 e frequência >= 75, recuperação no semestre seguinte, turmas de 45 vagas
-(novas seções B, C... quando a A enche), 2026-2 em curso, indicadores de risco e desfecho na janela de 12 meses.
+(novas seções B, C... quando a A enche, com os alunos divididos por igual entre elas), 2026-2 em curso, indicadores
+de risco e desfecho na janela de 12 meses.
+
+Turmas de entrada (coortes) de 2019-2 a 2026-2, para todo semestre de 2023-1 a 2026-2 ter alunos do 1º ao 8º período.
+Quem entrou até 2022-2 já passou do 8º período em 2026-2: está FORMADO, só tem os semestres a partir de 2023-1 e
+não tem indicador nem desfecho (a predição é só de quem está no curso). As coortes antigas são menores (COORTE_ANTIGA).
 
 Rodar:  python scripts/ampliar_dados.py   e depois zerar o banco (docker compose down -v && docker compose up -d) e rodar python scripts/importar.py
 """
@@ -21,6 +26,7 @@ VAGAS = 45
 SEMESTRES = [(a, s) for a in range(2023, 2027) for s in (1, 2)]  # índice 7 = 2026-2, em curso
 ATUAL = len(SEMESTRES) - 1
 REFERENCIA = "2026-08-01"
+COORTE_ANTIGA = 140  # alunos por turma de entrada de 2019-2 a 2022-2 (os formados)
 
 rnd = random.Random(2026)
 
@@ -55,6 +61,11 @@ def sorteio(pesos):
 
 def data_aleatoria(inicio, fim):
     return (inicio + timedelta(days=rnd.randint(0, (fim - inicio).days))).isoformat()
+
+
+def rotulo(k):
+    """(ano, semestre) do índice k de SEMESTRES; negativo é antes de 2023-1 (-1 = 2022-2)."""
+    return 2023 + k // 2, k % 2 + 1
 
 
 def docentes_novos():
@@ -96,7 +107,7 @@ def main():
     logradouros = sorted({e["logradouro_sintetico"] for e in enderecos})
     bairros = sorted({e["bairro_sintetico"] for e in enderecos})
 
-    # turmas por (disciplina, semestre) com a ocupação atual; seção nova quando todas estão cheias
+    # turmas por (disciplina, semestre) com a ocupação atual, seção nova quando todas estão cheias
     secoes, ocupacao = {}, {}
     for t in turmas:
         sem = SEMESTRES.index((int(t["ano_letivo"]), int(t["semestre_letivo"])))
@@ -105,32 +116,46 @@ def main():
     for r in registros:
         ocupacao[r["turma_id"]] += 1
     proximo_docente = cycle(rnd.sample(range(1, TOTAL_DOCENTES + 1), TOTAL_DOCENTES))
+    novos_por_secao = {}  # (disciplina, semestre) -> registros novos, que ganham turma no fim
 
-    def turma_com_vaga(disciplina, sem):
-        lista = secoes[(disciplina["disciplina_id"], sem)]
-        for t in lista:
-            if ocupacao[t["turma_id"]] < VAGAS:
-                break
-        else:
-            a = lista[0]
-            letra = chr(ord("A") + len(lista))
-            t = dict(a, turma_id=str(len(turmas) + 1), docente_id=str(next(proximo_docente)),
-                     codigo_turma=a["codigo_turma"][:-1] + letra)
-            turmas.append(t)
-            lista.append(t)
-            ocupacao[t["turma_id"]] = 0
-        ocupacao[t["turma_id"]] += 1
-        return t
+    def distribuir_turmas():
+        """Abre as seções que faltam (45 vagas) e põe cada registro novo na seção mais vazia: ficam do mesmo tamanho."""
+        for chave, novos in novos_por_secao.items():
+            lista = secoes[chave]
+            total = sum(ocupacao[t["turma_id"]] for t in lista) + len(novos)
+            while len(lista) * VAGAS < total:
+                a = lista[0]
+                t = dict(a, turma_id=str(len(turmas) + 1), docente_id=str(next(proximo_docente)),
+                         codigo_turma=a["codigo_turma"][:-1] + chr(ord("A") + len(lista)))
+                turmas.append(t)
+                lista.append(t)
+                ocupacao[t["turma_id"]] = 0
+            for r in novos:
+                t = min(lista, key=lambda t: ocupacao[t["turma_id"]])
+                ocupacao[t["turma_id"]] += 1
+                r["turma_id"] = t["turma_id"]
 
     proximo_bolsa = max(int(b["bolsa_aluno_id"]) for b in bolsas) + 1
     proximo_registro = max(int(r["registro_id"]) for r in registros) + 1
 
+    # turma de entrada (índice do semestre de ingresso) de cada aluno novo: as antigas menores, o resto em 8 partes iguais
+    novos = TOTAL_ALUNOS - BASE_ALUNOS
+    coortes = [k for k in range(-7, 0) for _ in range(COORTE_ANTIGA)]
+    coortes += [i % 8 for i in range(novos - len(coortes))]
+    rnd.shuffle(coortes)
+    formados = set()
+
     for i in range(BASE_ALUNOS + 1, TOTAL_ALUNOS + 1):
         sid = str(i)
-        periodo = (i - BASE_ALUNOS - 1) % 8 + 1  # coortes do mesmo tamanho, como no original
-        sem0 = ATUAL - (periodo - 1)
-        ano, semestre = SEMESTRES[sem0]
+        sem0 = coortes[i - BASE_ALUNOS - 1]
+        periodo = ATUAL - sem0 + 1
+        formado = periodo > 8
+        if formado:
+            formados.add(sid)
+        ano, semestre = rotulo(sem0)
         ingresso = f"{ano}-{'02' if semestre == 1 else '08'}-01"
+        fim_curso = rotulo(sem0 + 7)
+        conclusao = f"{fim_curso[0]}-{'06-30' if fim_curso[1] == 1 else '12-15'}"
 
         alunos.append({"aluno_id": sid, "codigo_academico": f"AES{i:04d}", "nome_sintetico": f"Estudante Sintético {i:03d}",
                        "data_nascimento": data_aleatoria(date(1988, 1, 1), date(2008, 12, 31)),
@@ -165,12 +190,14 @@ def main():
         if bolsista:
             tipo = sorteio({"1": 35, "2": 55, "4": 10} if per_capita < 1500 else {"2": 50, "3": 20, "4": 30})
             bolsas.append({"bolsa_aluno_id": str(proximo_bolsa), "aluno_id": sid, "tipo_bolsa_id": tipo,
-                           "data_inicio": ingresso, "data_fim": "", "status": "ATIVA"})
+                           "data_inicio": ingresso, "data_fim": conclusao if formado else "",
+                           "status": "ENCERRADA" if formado else "ATIVA"})
             proximo_bolsa += 1
 
         matriculas.append({"matricula_curso_id": sid, "aluno_id": sid, "curso_id": "1", "data_ingresso": ingresso,
-                           "ano_ingresso": str(ano), "semestre_ingresso": str(semestre), "periodo_atual": str(periodo),
-                           "turno": "Noturno" if rnd.random() < 0.93 else "Matutino", "status": "ATIVO",
+                           "ano_ingresso": str(ano), "semestre_ingresso": str(semestre), "periodo_atual": str(min(periodo, 8)),
+                           "turno": "Noturno" if rnd.random() < 0.93 else "Matutino",
+                           "status": "FORMADO" if formado else "ATIVO",
                            "forma_ingresso": sorteio({"Transferência": 41, "ENEM": 31, "Segunda graduação": 26, "Vestibular": 22}),
                            "data_referencia": REFERENCIA})
 
@@ -182,7 +209,6 @@ def main():
 
         def cursar(disciplina, sem, tentativa, bonus=0):
             nonlocal proximo_registro
-            t = turma_com_vaga(disciplina, sem)
             media = habilidade + bonus + tendencia * (sem - sem0) - 25 * (float(disciplina["indice_dificuldade_sintetico"]) - 0.3)
             n1, n2 = (round(limitar(rnd.gauss(media, 9)), 1) for _ in range(2))
             projeto = round(limitar(rnd.gauss(media + 4, 8)), 1)
@@ -198,21 +224,28 @@ def main():
                 final = 0.3 * n1 + 0.3 * n2 + 0.4 * projeto
                 parcial = (n1 + n2 + projeto) / 3
                 situacao = ("REPROVADO_FREQUENCIA" if freq < 75 else "REPROVADO_NOTA" if final < 60 else "APROVADO")
-            registros.append({"registro_id": str(proximo_registro), "matricula_curso_id": sid, "turma_id": t["turma_id"],
-                              "tentativa": str(tentativa), "situacao": situacao, "nota_n1": num(n1), "nota_n2": num(n2),
-                              "nota_projeto": num(projeto), "nota_parcial": num(parcial), "nota_final": num(final),
-                              "frequencia_percentual": "" if rnd.random() < 0.004 else num(freq),  # raros nulos, como no original
-                              "faltas_horas": str(round(ch * (100 - freq) / 100)), "carga_horaria_cursada": str(ch),
-                              "data_atualizacao": f"{SEMESTRES[sem][0]}-{'06-30' if SEMESTRES[sem][1] == 1 else '12-15'}"})
+            registro = {"registro_id": str(proximo_registro), "matricula_curso_id": sid, "turma_id": None,
+                        "tentativa": str(tentativa), "situacao": situacao, "nota_n1": num(n1), "nota_n2": num(n2),
+                        "nota_projeto": num(projeto), "nota_parcial": num(parcial), "nota_final": num(final),
+                        "frequencia_percentual": "" if rnd.random() < 0.004 else num(freq),  # raros nulos, como no original
+                        "faltas_horas": str(round(ch * (100 - freq) / 100)), "carga_horaria_cursada": str(ch),
+                        "data_atualizacao": f"{SEMESTRES[sem][0]}-{'06-30' if SEMESTRES[sem][1] == 1 else '12-15'}"}
+            registros.append(registro)
+            novos_por_secao.setdefault((disciplina["disciplina_id"], sem), []).append(registro)
             proximo_registro += 1
             return situacao
 
-        for q in range(1, periodo + 1):
+        for q in range(1, min(periodo, 8) + 1):
             sem = sem0 + q - 1
+            if sem < 0:  # antes de 2023-1: fora do dataset
+                continue
             for d in por_periodo[q]:
-                # recuperação: refaz no semestre seguinte, se ele já terminou (2026-2 só tem o período normal)
-                if cursar(d, sem, 1).startswith("REPROVADO") and sem + 1 < ATUAL and rnd.random() < 0.6:
+                # recuperação: refaz no semestre seguinte, se ele já terminou (2026-2 só tem o período normal) e o
+                # aluno ainda está no curso (quem reprova no 8º período não tem semestre seguinte nos dados)
+                if cursar(d, sem, 1).startswith("REPROVADO") and q < 8 and sem + 1 < ATUAL and rnd.random() < 0.6:
                     cursar(d, sem + 1, 2, bonus=5)
+
+    distribuir_turmas()
 
     # indicadores e desfecho de cada aluno novo
     meus = {}
@@ -226,6 +259,8 @@ def main():
 
     for i in range(BASE_ALUNOS + 1, TOTAL_ALUNOS + 1):
         sid = str(i)
+        if sid in formados:  # indicador e desfecho são de quem ainda está no curso
+            continue
         rs = meus[sid]
         finais = [float(r["nota_final"]) for r in rs if r["nota_final"]]
         parciais = [float(r["nota_parcial"]) for r in rs if r["situacao"] == "EM_CURSO" and r["nota_parcial"]]
@@ -277,6 +312,9 @@ def main():
                            ("desfechos_alunos", desfechos)]:
         gravar(tabela, linhas)
         print(f"{tabela:24} {len(linhas)}")
+    print(f"{'formados':24} {len(formados)}")
+    pequenas = sorted((n, t["codigo_turma"]) for t in turmas if (n := ocupacao[t["turma_id"]]) < 10)
+    print(f"turmas com menos de 10 alunos: {len(pequenas)}", *(f"  {c}: {n}" for n, c in pequenas), sep="\n")
 
 
 if __name__ == "__main__":

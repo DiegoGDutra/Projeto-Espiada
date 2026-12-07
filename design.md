@@ -106,12 +106,12 @@ Uma família só: **Poppins**, servida pelo próprio sistema.
 | Foco | anel azul de 3px (`--shadow-focus`). **Nunca remova** |
 | Desabilitado | `disabled` (45% de opacidade, já vem no `esp-btn`) |
 | Selecionado | `aria-current="page"` no menu, `aria-selected` nas abas; o CSS lê o atributo |
-| Carregando | texto "Carregando…" em `.vazio`; botão vira "Gerando…" e fica desabilitado |
+| Carregando | texto "Carregando…" em `.vazio`; botão vira "Gerando…" e fica desabilitado. Espera longa sem andamento real (predição com a LLM): `barraPredicao()`, `esp-progress--ativo` com brilho correndo e a etapa escrita embaixo |
 | Vazio | frase em `.vazio` dizendo o que falta ("Nenhuma turma encontrada.") |
 | Erro | `.erro-msg` com a mensagem da API |
 | Deu certo / falhou ao salvar | `.msg` com `role="status"`, logo abaixo do formulário |
 
-Movimento é curto: 120ms (mouse), 200ms (troca de seção), 320ms (gaveta). Quem pede menos movimento no sistema operacional não vê animação; isso já está no CSS.
+Movimento é curto: 120ms (mouse), 200ms (troca de seção), 320ms (gaveta, sub-aba e painel novo esmaecem subindo 6px: `surgir`), 700ms (`--dur-grafico`: todo gráfico cresce do zero até o valor real; barras com `--i` entram uma após a outra, linhas se desenham com `pathLength="1"` + `.traco`, pontos com `.ponto`). Gráfico novo usa essas classes. Quem pede menos movimento no sistema operacional não vê animação; isso já está no CSS.
 
 ## Peças
 
@@ -194,6 +194,11 @@ Ligado pelo botão no menu, guardado só no navegador (`localStorage`, chave `te
 
 | Data | Mudança |
 |---|---|
+| 07/12/2026 | Login: etapa do código de verificação (MFA) com 6 casas animadas (`.slots`, no estilo do Code Slots do React Bits, em JS puro): dígito salta para a casa, casa cheia invertida, cursor piscando, tremida no erro |
+| 07/12/2026 | Esmaecer em toda troca de tela, sub-aba e painel; animação de crescimento em todos os gráficos (barras, empilhadas, rosca, rede, histograma, boxplot, linhas, ROC e IC) |
+| 07/12/2026 | Barra de progresso animada ao gerar predição (ficha e área Predições); cor própria da seleção de texto no tema escuro; página 404 (`views/404.html`) no cartão da tela de login, com o olho procurando |
+| 04/12/2026 | Área Config.: lista de usuários com desativar/reativar na sub-aba Usuários e sub-aba nova Instituição (ícone `landmark`); a página Sobre lê os dados institucionais |
+| 04/12/2026 | Sub-aba Turmas: o código da turma vira botão (`.abrir`) e abre um painel com os alunos e o risco, em cartões no celular |
 | 03/12/2026 | Sub-aba Auditoria na área Config. (ícone `shield-check`): tabela em cartões no celular, com e-mail e JSON quebrando dentro da célula |
 | 30/11/2026 | Áreas na faixa e sub-abas no menu, endereço por sub-aba, listas em páginas de 50, busca de aluno na predição, efeito no olho e animação no clique dos botões |
 | 30/11/2026 | Design system aplicado às três telas (Poppins, menu novo, gaveta, barra inferior, tema escuro). Em relação ao original do Claude Design: contraste corrigido em seis cores, links do tema escuro, séries de gráfico e regra de movimento reduzido |

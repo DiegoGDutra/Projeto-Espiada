@@ -18,3 +18,5 @@ graphify-out/
 
 # Material de origem do design (as regras estao no design.md)
 docs/design-system/
+# certificado da autoridade local do HTTPS, exportado para instalar no Windows (readme, seção HTTPS)
+*.crt

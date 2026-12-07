@@ -5,11 +5,12 @@ Base inteiramente sintética, criada para ensino de banco de dados, estatística
 ## Escopo
 
 - 5000 alunos e 450 docentes (18 a cada 200 alunos), 8 períodos e exatamente 5 disciplinas curriculares por período (40 disciplinas). Os alunos 1-120 são os originais; os demais foram gerados por `scripts/ampliar_dados.py` com as mesmas regras.
-- 8 semestres letivos, de 2023-1 a 2026-2, com histórico e período atual.
-- 2902 turmas (seções A, B, C... de 45 vagas) e 121310 registros acadêmicos, incluindo tentativas repetidas e 25000 matrículas em andamento.
-- 2622 alunos residentes fora de Anápolis e 2311 bolsistas/financiados.
-- 640 eventos sintéticos de evasão na janela de 12 meses.
-- 508 frequências ausentes intencionais e notas parciais/finais ausentes em situações coerentes com disciplinas em andamento.
+- 8 semestres letivos, de 2023-1 a 2026-2, com histórico e período atual. Todo semestre tem alunos do 1º ao 8º período.
+- 15 turmas de entrada (ingresso de 2019-2 a 2026-2). Quem entrou até 2022-2 já concluiu o 8º período: são 980 alunos com `status` FORMADO em `matriculas_curso` (bolsa ENCERRADA), com registros só a partir de 2023-1 e sem indicador de risco nem desfecho. Os outros 4020 estão ATIVOS, cerca de 500 em cada período.
+- 2851 turmas (seções A, B, C... de 45 vagas, com os alunos divididos por igual: de 35 a 45 em cada) e 120158 registros acadêmicos, incluindo tentativas repetidas e 20100 matrículas em andamento.
+- 2597 alunos residentes fora de Anápolis e 2355 bolsistas/financiados (1915 com bolsa ativa).
+- 505 eventos sintéticos de evasão na janela de 12 meses, entre os 4020 alunos ativos (12,6%).
+- 506 frequências ausentes intencionais e notas parciais/finais ausentes em situações coerentes com disciplinas em andamento.
 
 ## Uso recomendado
 

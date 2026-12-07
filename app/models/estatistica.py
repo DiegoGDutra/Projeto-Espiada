@@ -1,26 +1,30 @@
 """Estatística do sistema: medidas descritivas, distribuições, aprovação, evolução, fatores ligados à evasão,
 comparação entre grupos, avaliação por período e turma e exportação em CSV.
 
-Professor vê só os registros das próprias turmas; secretaria vê todos. O que usa o desfecho ou o perfil socioeconômico
+Professor vê só os registros das próprias turmas, secretaria vê todos. O que usa o desfecho ou o perfil socioeconômico
 (fatores e comparações) é só da secretaria. O desfecho vem de avaliacao.gabarito() e nunca volta para a predição.
 As escolhas de cada cálculo estão no readme.md, seção "Estatística".
 """
 import csv
+import functools
 import io
 import re
 
-from models import avaliacao, inferencia, modelo_risco, predicao, treino
+from models import avaliacao, banco, inferencia, modelo_risco, predicao, treino
 from models.banco import ErroModelo, consultar
 
 FAIXAS = 20                # histograma de 0 a 100 em faixas de 5 pontos
 TOPO_TURMAS = 15           # quantas turmas aparecem no ranking da tela (o CSV traz todas)
 MINIMO_TURMA = 20          # turma com menos matrículas concluídas não entra no ranking: a taxa seria instável
 CORTE_DISTANCIA = 30       # o mesmo corte das regras de risco
+GRUPO_MINIMO = 5           # LGPD: grupo com menos alunos distintos não aparece (o número identificaria quem está nele)
 SO_SECRETARIA = {"fatores", "correlacoes", "comparacoes"}
 
-BASE = """
-SELECT r.situacao, coalesce(r.nota_final, r.nota_parcial) AS nota, r.frequencia_percentual AS freq,
-       mc.periodo_atual AS periodo, d.codigo AS disciplina_codigo, d.nome AS disciplina, t.codigo_turma,
+# período em que o aluno estava no semestre do registro (o 1º é o de ingresso), não o período de hoje
+PERIODO_NA_EPOCA = "(t.ano_letivo * 2 + t.semestre_letivo) - (mc.ano_ingresso * 2 + mc.semestre_ingresso) + 1"
+BASE = f"""
+SELECT r.matricula_curso_id AS mid, r.situacao, coalesce(r.nota_final, r.nota_parcial) AS nota, r.frequencia_percentual AS freq,
+       {PERIODO_NA_EPOCA} AS periodo, d.codigo AS disciplina_codigo, d.nome AS disciplina, t.codigo_turma,
        t.ano_letivo || '.' || t.semestre_letivo AS semestre, t.ano_letivo * 2 + t.semestre_letivo AS ordem
   FROM registros_academicos r JOIN turmas t USING (turma_id) JOIN disciplinas d USING (disciplina_id)
   JOIN matriculas_curso mc USING (matricula_curso_id)"""
@@ -34,9 +38,10 @@ def _r(valor, casas=2):
 
 
 def ler_filtros(args):
-    """Filtros da URL (período, disciplina, turma e semestre) validados; 400 se algum vier inválido."""
-    filtros = {}
-    for chave in ("periodo", "disciplina", "turma"):
+    """Filtros da URL (período, disciplina, turma e semestre) validados, 400 se algum vier inválido. periodo é o
+    período em que o aluno estava naquele semestre; ativos=1 e periodo_atual são do Painel (os alunos de hoje)."""
+    filtros = {"ativos": True} if args.get("ativos") == "1" else {}
+    for chave in ("periodo", "periodo_atual", "disciplina", "turma"):
         valor = (args.get(chave) or "").strip()
         if valor:
             if not valor.isascii() or not valor.isdigit() or len(valor) > 9:
@@ -56,7 +61,9 @@ def _base(filtros, usuario):
     if usuario["perfil"] == "professor":
         condicoes.append("t.docente_id = %s")
         valores.append(usuario["docente_id"])
-    for chave, coluna in (("periodo", "mc.periodo_atual"), ("disciplina", "t.disciplina_id"), ("turma", "t.turma_id")):
+    if filtros.get("ativos"):
+        condicoes.append("mc.status = 'ATIVO'")
+    for chave, coluna in (("periodo", PERIODO_NA_EPOCA), ("periodo_atual", "mc.periodo_atual"), ("disciplina", "t.disciplina_id"), ("turma", "t.turma_id")):
         if chave in filtros:
             condicoes.append(f"{coluna} = %s")
             valores.append(filtros[chave])
@@ -85,27 +92,39 @@ def opcoes(usuario):
 
 # ---------- descritiva e distribuições ----------
 
+def _alunos_no_recorte(base, args):
+    return consultar(f"SELECT count(DISTINCT mid) AS n FROM ({base}) b", *args)[0]["n"]
+
+
 def medidas(variavel, filtros, usuario, grupo="geral"):
-    """Média, mediana, moda, desvio padrão, mínimo, máximo, quartis e bigodes do boxplot (regra de 1,5 x IQR)."""
+    """Média, mediana, moda, desvio padrão, mínimo, máximo, quartis e bigodes do boxplot (regra de 1,5 x IQR).
+    Guardadas por filtro e por escopo do usuário: os registros só mudam pelo importador e o Painel pede a toda hora."""
+    escopo = (usuario["perfil"], usuario.get("docente_id"))  # secretaria vê tudo, professor, as próprias turmas
+    return [dict(l) for l in _medidas(banco.ESQUEMA, variavel, tuple(sorted(filtros.items())), escopo, grupo)]
+
+
+# ponytail: como em modelo_risco._variaveis_de_todos, limpar o cache se as notas passarem a mudar com o servidor no ar
+@functools.lru_cache(maxsize=512)
+def _medidas(esquema, variavel, filtros, escopo, grupo):
     coluna, rotulo = VARIAVEIS[variavel], GRUPOS[grupo]
-    base, args = _base(filtros, usuario)
+    base, args = _base(dict(filtros), {"perfil": escopo[0], "docente_id": escopo[1]})
     linhas = consultar(f"""
-        WITH v AS (SELECT {rotulo} AS grupo, {coluna} AS valor FROM ({base}) b WHERE {coluna} IS NOT NULL),
-        q AS (SELECT grupo, count(*) AS n, avg(valor) AS media, stddev_samp(valor) AS desvio, min(valor) AS minimo,
+        WITH v AS (SELECT {rotulo} AS grupo, mid, {coluna} AS valor FROM ({base}) b WHERE {coluna} IS NOT NULL),
+        q AS (SELECT grupo, count(*) AS n, count(DISTINCT mid) AS alunos, avg(valor) AS media, stddev_samp(valor) AS desvio, min(valor) AS minimo,
                      max(valor) AS maximo, mode() WITHIN GROUP (ORDER BY valor) AS moda,
                      percentile_cont(0.25) WITHIN GROUP (ORDER BY valor) AS q1,
                      percentile_cont(0.5) WITHIN GROUP (ORDER BY valor) AS mediana,
                      percentile_cont(0.75) WITHIN GROUP (ORDER BY valor) AS q3
-                FROM v GROUP BY grupo)
-        SELECT q.grupo, q.n, q.media, q.desvio, q.minimo, q.maximo, q.moda, q.q1, q.mediana, q.q3,
+                FROM v GROUP BY grupo HAVING count(DISTINCT mid) >= %s)
+        SELECT q.grupo, q.n, q.alunos, q.media, q.desvio, q.minimo, q.maximo, q.moda, q.q1, q.mediana, q.q3,
                min(v.valor) FILTER (WHERE v.valor >= q.q1 - 1.5 * (q.q3 - q.q1)) AS bigode_inf,
                max(v.valor) FILTER (WHERE v.valor <= q.q3 + 1.5 * (q.q3 - q.q1)) AS bigode_sup,
                count(*) FILTER (WHERE v.valor < q.q1 - 1.5 * (q.q3 - q.q1)
                                    OR v.valor > q.q3 + 1.5 * (q.q3 - q.q1)) AS atipicos,
                count(*) FILTER (WHERE v.valor = q.moda) AS moda_repeticoes
           FROM q JOIN v USING (grupo)
-         GROUP BY q.grupo, q.n, q.media, q.desvio, q.minimo, q.maximo, q.moda, q.q1, q.mediana, q.q3
-         ORDER BY q.grupo""", *args)
+         GROUP BY q.grupo, q.n, q.alunos, q.media, q.desvio, q.minimo, q.maximo, q.moda, q.q1, q.mediana, q.q3
+         ORDER BY q.grupo""", *args, GRUPO_MINIMO)
     saida = [{c: (_r(v) if isinstance(v, float) else v) for c, v in l.items()} for l in linhas]
     for l in saida:
         if l["moda_repeticoes"] < 2:  # nenhum valor se repete: não há moda (o PostgreSQL devolveria o menor valor)
@@ -122,8 +141,12 @@ def descritiva(filtros, usuario):
 
 
 def histogramas(filtros, usuario):
-    """Contagem por faixa de 5 pontos. O valor 100 entra na última faixa."""
+    """Contagem por faixa de 5 pontos. O valor 100 entra na última faixa. Recorte pequeno: faixas zeradas."""
     base, args = _base(filtros, usuario)
+    largura = 100 // FAIXAS
+    saida = {v: [{"de": i * largura, "ate": (i + 1) * largura, "n": 0} for i in range(FAIXAS)] for v in VARIAVEIS}
+    if _alunos_no_recorte(base, args) < GRUPO_MINIMO:
+        return saida
     linhas = consultar(f"""
         WITH b AS ({base})
         SELECT 'nota' AS variavel, least(width_bucket(nota, 0, 100, {FAIXAS}), {FAIXAS}) AS faixa, count(*) AS n
@@ -131,8 +154,6 @@ def histogramas(filtros, usuario):
         UNION ALL
         SELECT 'frequencia', least(width_bucket(freq, 0, 100, {FAIXAS}), {FAIXAS}), count(*)
           FROM b WHERE freq IS NOT NULL GROUP BY 2""", *args)
-    largura = 100 // FAIXAS
-    saida = {v: [{"de": i * largura, "ate": (i + 1) * largura, "n": 0} for i in range(FAIXAS)] for v in VARIAVEIS}
     for l in linhas:
         saida[l["variavel"]][l["faixa"] - 1]["n"] = l["n"]
     return saida
@@ -144,13 +165,13 @@ def aprovacao(recorte, filtros, usuario):
     """Taxas sobre as matrículas concluídas (quem está em curso não conta), da maior reprovação para a menor."""
     base, args = _base(filtros, usuario)
     linhas = consultar(f"""
-        SELECT {GRUPOS[recorte]} AS grupo,
+        SELECT {GRUPOS[recorte]} AS grupo, count(DISTINCT mid) AS alunos,
                count(*) FILTER (WHERE situacao <> 'EM_CURSO') AS concluidas,
                count(*) FILTER (WHERE situacao = 'APROVADO') AS aprovados,
                count(*) FILTER (WHERE situacao = 'REPROVADO_NOTA') AS reprovados_nota,
                count(*) FILTER (WHERE situacao = 'REPROVADO_FREQUENCIA') AS reprovados_frequencia,
                count(*) FILTER (WHERE situacao = 'EM_CURSO') AS em_curso
-          FROM ({base}) b GROUP BY 1""", *args)
+          FROM ({base}) b GROUP BY 1 HAVING count(DISTINCT mid) >= %s""", *args, GRUPO_MINIMO)
     saida = []
     for l in linhas:
         total, reprovados = l["concluidas"], l["reprovados_nota"] + l["reprovados_frequencia"]
@@ -185,7 +206,7 @@ def evolucao(filtros, usuario):
     linhas = consultar(f"""
         SELECT semestre, ordem, count(*) AS registros, avg(nota) AS nota, avg(freq) AS frequencia,
                count(*) FILTER (WHERE situacao <> 'EM_CURSO') AS concluidas
-          FROM ({base}) b GROUP BY 1, 2 ORDER BY 2""", *args)
+          FROM ({base}) b GROUP BY 1, 2 HAVING count(DISTINCT mid) >= %s ORDER BY 2""", *args, GRUPO_MINIMO)
     pontos = [{"semestre": l["semestre"], "ordem": l["ordem"], "registros": l["registros"], "nota": _r(l["nota"]),
                "frequencia": _r(l["frequencia"]), "parcial": not l["concluidas"]} for l in linhas]
     return {"pontos": pontos, "tendencia": {"nota": _tendencia(pontos, "nota"),
@@ -215,7 +236,8 @@ def evolucao_aluno(disciplinas):
 
 def painel(filtros, usuario):
     """Tudo o que a aba Estatística desenha de uma vez."""
-    return {"descritiva": descritiva(filtros, usuario), "histogramas": histogramas(filtros, usuario),
+    return {"grupo_minimo": GRUPO_MINIMO,
+            "descritiva": descritiva(filtros, usuario), "histogramas": histogramas(filtros, usuario),
             "boxplots": {v: {g: medidas(v, filtros, usuario, g) for g in ("periodo", "disciplina")} for v in VARIAVEIS},
             "aprovacao": {"disciplina": aprovacao("disciplina", filtros, usuario),
                           "semestre": aprovacao("semestre", filtros, usuario),
@@ -289,7 +311,7 @@ def _fatores(linhas, evadiu):
             if nivel in contagem:
                 contagem[nivel][0 if evadiu[a["matricula"]] else 1] += 1
         grupos = [{"nivel": n, "alunos": sum(c), "evasoes": c[0], "taxa": _r(c[0] / sum(c), 4),
-                   "ic": avaliacao.ic_proporcao(c[0], sum(c))} for n, c in contagem.items() if sum(c)]
+                   "ic": avaliacao.ic_proporcao(c[0], sum(c))} for n, c in contagem.items() if sum(c) >= GRUPO_MINIMO]
         teste = inferencia.qui_quadrado([contagem[g["nivel"]] for g in grupos])
         rc = None
         if len(niveis) == 2 and len(grupos) == 2:
@@ -328,7 +350,7 @@ def _comparacoes(linhas):
         for rotulo, campo in (("Nota", "nota"), ("Frequência", "freq")):
             a = [l[campo] for l in linhas if classificar(l) == nivel_a and l[campo] is not None]
             b = [l[campo] for l in linhas if classificar(l) == nivel_b and l[campo] is not None]
-            resultado = inferencia.comparar_medias(a, b)
+            resultado = inferencia.comparar_medias(a, b) if min(len(a), len(b)) >= GRUPO_MINIMO else None
             if resultado:
                 saida.append({"fator": nome, "variavel": rotulo, "grupo_a": nivel_a, "grupo_b": nivel_b} | resultado)
     for campo in ("p_welch", "p_mann_whitney"):
@@ -396,11 +418,13 @@ def avaliacao_por_grupo():
          WHERE r.situacao = 'EM_CURSO'"""):
         if l["matricula"] in por_matricula:
             por_turma.setdefault(l["turma"], []).append(por_matricula[l["matricula"]])
-    turmas = sorted((_resumo_avaliacao(t, itens) for t, itens in por_turma.items()),
+    turmas = sorted((_resumo_avaliacao(t, itens) for t, itens in por_turma.items() if len(itens) >= GRUPO_MINIMO),
                     key=lambda x: (-x["evasoes"], -x["alunos"], x["grupo"]))
     return {"disponivel": True, "modelo_id": modelo["id"], "alunos_teste": len(teste),
             "eventos_minimos": avaliacao.EVENTOS_MINIMOS,
-            "por_periodo": [_resumo_avaliacao(f"{p}º período", por_periodo[p]) for p in sorted(por_periodo)],
+            "grupo_minimo": GRUPO_MINIMO,
+            "por_periodo": [_resumo_avaliacao(f"{p}º período", por_periodo[p]) for p in sorted(por_periodo)
+                            if len(por_periodo[p]) >= GRUPO_MINIMO],
             "por_turma": {"total": len(turmas), "suficientes": sum(t["suficiente"] for t in turmas),
                           "maior_turma": max((t["alunos"] for t in turmas), default=0), "linhas": turmas[:10]}}
 
@@ -463,7 +487,7 @@ def exportar_csv(nome, filtros, usuario):
 
 
 def csv_de(linhas, colunas=None, resumo=()):
-    """CSV com ponto e vírgula e BOM, para abrir certo no Excel. colunas: [(chave, título)]; sem elas, usa as chaves
+    """CSV com ponto e vírgula e BOM, para abrir certo no Excel. colunas: [(chave, título)], sem elas, usa as chaves
     da primeira linha. resumo: pares (rótulo, valor) escritos antes da tabela, separados por uma linha em branco."""
     saida = io.StringIO()
     escritor = csv.writer(saida, delimiter=";", lineterminator="\r\n")

@@ -46,6 +46,7 @@ banco.usar_esquema_de_teste("teste_modelo")  # esquema próprio, recriado vazio:
 importar()
 llm.avaliar = lambda contexto: {"nivel": "baixo", "comentario": "Comentário simulado.", "modelo": "fake", "_ctx": contexto}
 SENHAS = {login: senha for login, _, senha, _ in LOGINS_PADRAO}
+Espiada.app.config["SESSION_COOKIE_SECURE"] = False  # o cliente de teste fala HTTP
 api = Espiada.app.test_client()
 
 
@@ -61,9 +62,15 @@ assert api.get("/api/avaliacao").get_json()["modelo_treinado"] is None
 
 r1 = treino.treinar()
 m = r1["metricas"]
-assert r1["aprovado"] and r1["referencia"] == "regras" and modelo_risco.ativo()["id"] == r1["id"], m["ganho_auc"]
-assert (m["treino"]["alunos"], m["teste"]["alunos"]) == (4000, 1000) and (m["treino"]["evasoes"], m["teste"]["evasoes"]) == (512, 128)
-assert m["ganho_auc"]["ic"][0] > 0 and m["modelo"]["auc"] > m["regras"]["auc"], m["ganho_auc"]
+# com estes dados o modelo ordena melhor que as regras, mas o IC 95% do ganho passa pelo zero: não entra em uso
+assert not r1["aprovado"] and r1["referencia"] == "regras" and modelo_risco.ativo() is None, m["ganho_auc"]
+assert (m["treino"]["alunos"], m["teste"]["alunos"]) == (3216, 804) and (m["treino"]["evasoes"], m["teste"]["evasoes"]) == (404, 101)
+assert m["ganho_auc"]["ic"][0] <= 0 < m["ganho_auc"]["valor"] and m["modelo"]["auc"] > m["regras"]["auc"], m["ganho_auc"]
+assert modelo_risco.prever() == {}
+# daqui em diante o teste confere o modelo em uso: a versão é aprovada à força, só neste esquema de teste
+with banco.transacao() as con:
+    con.execute("UPDATE modelo_risco SET aprovado = TRUE WHERE modelo_id = %s", (r1["id"],))
+assert modelo_risco.ativo()["id"] == r1["id"]
 assert m["brier"]["modelo"] < m["brier"]["taxa_geral"], m["brier"]  # melhor que prever a taxa geral para todos
 assert 0.7 < m["auc_validacao_cruzada"] < 0.9 and len(m["calibracao"]) == 5
 assert [g["previsto"] for g in m["calibracao"]] == sorted(g["previsto"] for g in m["calibracao"])
@@ -74,7 +81,7 @@ assert not r2["aprovado"] and r2["referencia"] == f"modelo v{r1['id']}" and mode
 # ---------- nível, porcentagem e regras duras ----------
 previsoes = modelo_risco.prever()
 lista = api.get("/api/alunos").get_json()
-assert len(previsoes) == 5000 and len(lista) == 5000
+assert len(lista) == 4020 and {a["matricula"] for a in lista} <= set(previsoes)  # formados fora da lista
 for a in lista:
     p = previsoes[a["matricula"]]
     assert a["probabilidade"] == p["probabilidade"] and a["risco_origem"] == "modelo", a

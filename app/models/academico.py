@@ -10,7 +10,7 @@ LISTAS = {
 
 
 def listar(recurso, usuario):
-    """Professor vê só as próprias turmas; as outras listas são iguais para todos."""
+    """Professor vê só as próprias turmas, as outras listas são iguais para todos."""
     if recurso == "turmas" and usuario["perfil"] == "professor":
         return consultar("SELECT * FROM turmas WHERE docente_id = %s ORDER BY turma_id", usuario["docente_id"])
     return consultar(LISTAS[recurso])

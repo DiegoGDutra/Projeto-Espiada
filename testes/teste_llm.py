@@ -75,7 +75,7 @@ except ErroModelo as e:
     assert e.status == 503 and "ollama pull qwen3:4b" in e.mensagem, e.mensagem
 usa(ClienteFalso("{}"))
 llm.verificar()  # servidor responde e o modelo existe: não levanta nada
-del llm._cliente  # volta ao cliente de verdade; sem o pacote instalado dá 503 em vez de quebrar o sistema
+del llm._cliente  # volta ao cliente de verdade, sem o pacote instalado dá 503 em vez de quebrar o sistema
 guardado = sys.modules.get("ollama", False)
 sys.modules["ollama"] = None  # faz "import ollama" falhar, esteja o pacote instalado ou não
 assert recusa(llm.verificar, 503)
@@ -119,7 +119,7 @@ def decide(nivel_llm, **campos):
 
 assert decide("alto")[0] == "medio"  # regras dizem "baixo": a LLM sobe só um nível
 assert decide("medio")[0] == "medio" and decide("baixo")[0] == "baixo"
-nivel, ajustes = decide("baixo", freq=70)  # regras dizem "alto"; a LLM tenta baixar dois níveis
+nivel, ajustes = decide("baixo", freq=70)  # regras dizem "alto", a LLM tenta baixar dois níveis
 assert nivel == "alto" and ajustes and "75%" in ajustes[0], (nivel, ajustes)
 assert decide("alto", freq=70, registros=5)[0] == "medio"  # calouro: o histórico curto vence a frequência
 assert decide("alto", registros=5)[0] == "medio"
@@ -156,7 +156,7 @@ usa(ClienteFalso("lixo"))  # resposta inválida: também cai nas regras
 assert "formato" in predicao.analisar("AES0002", alunos.buscar("AES0002", SECRETARIA), forcar=False)["aviso"]
 assert len(predicao.historico("AES0002")) == 2  # a linha das regras não vira "reaproveitável"
 
-# o que as telas mostram: última predição guardada; sem nenhuma, as regras
+# o que as telas mostram: última predição guardada, sem nenhuma, as regras
 sem_predicao = alunos.buscar("AES0003", SECRETARIA)
 assert predicao.risco_atual(sem_predicao, predicao.ultima("AES0003")) == \
     {"risco": predicao.calcular_risco(sem_predicao)["risco"], "risco_origem": "regras", "probabilidade": None}
@@ -171,11 +171,11 @@ llm.verificar = lambda: None
 cliente = usa(ClienteFalso('{"nivel": "baixo", "comentario": "Sem sinais de risco."}'))
 andamento = []
 resumo = predicao.recalcular_todos(ao_progredir=andamento.append)
-assert resumo == {"total": 5000, "feitos": 4999, "puladas": 1, "falhas": 0, "interrompido": False,
+assert resumo == {"total": 4020, "feitos": 4019, "puladas": 1, "falhas": 0, "interrompido": False,
                   "avisados": 0}, resumo  # sem Telegram configurado, ninguém é avisado
-assert len(andamento) == 5000 and andamento[-1] | {"avisados": 0} == resumo and len(cliente.chamadas) == 4999
-assert predicao.recalcular_todos()["puladas"] == 5000  # segunda rodada: ninguém mudou
-assert predicao.recalcular_todos(forcar=True)["feitos"] == 5000
+assert len(andamento) == 4020 and andamento[-1] | {"avisados": 0} == resumo and len(cliente.chamadas) == 4019
+assert predicao.recalcular_todos()["puladas"] == 4020  # segunda rodada: ninguém mudou
+assert predicao.recalcular_todos(forcar=True)["feitos"] == 4020
 usa(ClienteFalso("lixo"))
 resumo = predicao.recalcular_todos(forcar=True)  # a LLM só devolve lixo: 3 falhas seguidas interrompem
 assert resumo["interrompido"] and resumo["falhas"] == 3 and resumo["feitos"] == 0, resumo

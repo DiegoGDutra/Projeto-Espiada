@@ -1,4 +1,7 @@
 """Alunos: resumo com os indicadores, ficha com as disciplinas e quem pode ver quem."""
+import threading
+
+from models import banco
 from models.banco import consultar
 
 # Indicadores por aluno (fórmulas no readme). Campo fica null quando ainda não há dado.
@@ -27,24 +30,41 @@ SELECT a.codigo_academico AS matricula, a.nome_sintetico AS nome, c.nome AS curs
 
 def filtro_visiveis(usuario):
     """Filtro SQL dos alunos que esse usuário pode ver: secretaria todos, professor os das turmas dele,
-    aluno só ele mesmo. usuario é um dict com perfil, docente_id e aluno_id."""
+    aluno só ele mesmo. usuario é um dict com perfil, docente_id e aluno_id. Só quem está no curso (ATIVO): o
+    formado não tem risco de evasão; o histórico dele continua na estatística e no treino."""
     if usuario["perfil"] == "secretaria":
-        return "TRUE", ()
+        return "mc.status = 'ATIVO'", ()
     if usuario["perfil"] == "professor":  # alunos que já passaram por alguma turma dele
-        return """mc.matricula_curso_id IN (SELECT r.matricula_curso_id FROM registros_academicos r
+        return """mc.status = 'ATIVO' AND mc.matricula_curso_id IN (SELECT r.matricula_curso_id FROM registros_academicos r
                   JOIN turmas t USING (turma_id) WHERE t.docente_id = %s)""", (usuario["docente_id"],)
-    return "a.aluno_id = %s", (usuario["aluno_id"],)
+    return "mc.status = 'ATIVO' AND a.aluno_id = %s", (usuario["aluno_id"],)
+
+
+# A lista é pedida a toda hora (Painel, Monitoramento) e é igual para todos do mesmo escopo. Dos indicadores, só as
+# reclamações mudam com o servidor no ar (nota e frequência só pelo importador): feedback.registrar() limpa o cache.
+_listas, _trava = {}, threading.Lock()
 
 
 def listar(usuario):
-    filtro, args = filtro_visiveis(usuario)
-    return consultar(RESUMO_ALUNO + f" WHERE {filtro} ORDER BY a.nome_sintetico", *args)
+    chave = (banco.ESQUEMA, usuario["perfil"], usuario.get("docente_id"), usuario.get("aluno_id"))
+    linhas = _listas.get(chave)
+    if linhas is None:
+        filtro, args = filtro_visiveis(usuario)
+        linhas = consultar(RESUMO_ALUNO + f" WHERE {filtro} ORDER BY a.nome_sintetico", *args)
+        with _trava:
+            _listas[chave] = linhas
+    return [dict(l) for l in linhas]  # cópia: quem chama junta o risco em cada linha
+
+
+def limpar_cache():
+    with _trava:
+        _listas.clear()
 
 
 def buscar(matricula, usuario):
     """Resumo do aluno, ou None se não existe ou o usuário não pode ver."""
     filtro, args = filtro_visiveis(usuario)
-    achados = consultar(RESUMO_ALUNO + f" WHERE a.codigo_academico = %s AND {filtro}", matricula, *args)
+    achados = consultar(RESUMO_ALUNO + f" WHERE a.codigo_cifrado = cifrar(%s) AND {filtro}", matricula, *args)
     return achados[0] if achados else None
 
 
@@ -53,7 +73,7 @@ def total():
 
 
 def existe(matricula):
-    return bool(consultar("SELECT 1 FROM alunos WHERE codigo_academico = %s", matricula))
+    return bool(consultar("SELECT 1 FROM alunos WHERE codigo_cifrado = cifrar(%s)", matricula))
 
 
 def comentarios(matricula, limite=3):
@@ -61,7 +81,7 @@ def comentarios(matricula, limite=3):
     return consultar("""
         SELECT f.alvo, f.avaliacao_curso AS avaliacao, f.comentarios AS comentario
           FROM feedback f JOIN alunos a USING (aluno_id)
-         WHERE a.codigo_academico = %s AND (f.avaliacao_curso IS NOT NULL OR coalesce(f.comentarios, '') <> '')
+         WHERE a.codigo_cifrado = cifrar(%s) AND (f.avaliacao_curso IS NOT NULL OR coalesce(f.comentarios, '') <> '')
          ORDER BY f.feedback_id DESC LIMIT %s""", matricula, limite)
 
 
@@ -72,4 +92,4 @@ def disciplinas(matricula):
                r.frequencia_percentual, r.faltas_horas
           FROM registros_academicos r JOIN turmas t USING (turma_id) JOIN disciplinas d USING (disciplina_id)
           JOIN matriculas_curso mc USING (matricula_curso_id) JOIN alunos a USING (aluno_id)
-         WHERE a.codigo_academico = %s ORDER BY semestre, d.nome""", matricula)
+         WHERE a.codigo_cifrado = cifrar(%s) ORDER BY semestre, d.nome""", matricula)

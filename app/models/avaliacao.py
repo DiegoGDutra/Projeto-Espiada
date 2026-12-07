@@ -1,6 +1,6 @@
 """Avaliação do modelo de risco: compara o risco previsto com quem de fato evadiu (tabela desfechos_alunos, o gabarito).
 
-O gabarito só é lido aqui, para medir o acerto; nunca entra no cálculo do risco (seria vazamento).
+O gabarito só é lido aqui, para medir o acerto, nunca entra no cálculo do risco (seria vazamento).
 Evasão é o caso "positivo": prever risco e o aluno evadir é um acerto (verdadeiro positivo).
 As regras e o significado de cada métrica estão no readme.md, seção "Avaliação do modelo de risco".
 """
@@ -12,7 +12,7 @@ from models.banco import consultar
 
 NIVEIS = predicao.NIVEIS  # ("baixo", "medio", "alto"): a ordem vira a pontuação do nível (0, 1, 2)
 CORTES = {"alto": ("alto",), "medio_ou_alto": ("medio", "alto")}  # quais níveis contam como "previu evasão"
-EVENTOS_MINIMOS = 10  # LLM x regras precisa de tantos alunos que evadiram e tantos que ficaram; abaixo disso, só aviso
+EVENTOS_MINIMOS = 10  # LLM x regras precisa de tantos alunos que evadiram e tantos que ficaram, abaixo disso, só aviso
 Z_95 = 1.96  # valor da normal padrão para um intervalo de confiança de 95%
 
 
@@ -35,7 +35,7 @@ def metricas(previsto, real):
 
 def auc(pontos, real):
     """Área sob a curva ROC, pela estatística de Mann-Whitney: a chance de um aluno que evadiu ter pontuação maior
-    que um que não evadiu (empate vale meio). 0,5 = sorteio; 1 = separa perfeitamente. None sem os dois grupos."""
+    que um que não evadiu (empate vale meio). 0,5 = sorteio, 1 = separa perfeitamente. None sem os dois grupos."""
     pos, neg = Counter(p for p, r in zip(pontos, real) if r), Counter(p for p, r in zip(pontos, real) if not r)
     total_pos, total_neg = sum(pos.values()), sum(neg.values())
     if not total_pos or not total_neg:

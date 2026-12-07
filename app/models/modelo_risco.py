@@ -1,11 +1,13 @@
 """Modelo estatístico de risco: transforma o histórico do aluno em uma chance de evasão (regressão logística).
 
-Aqui fica só o uso do modelo já treinado; quem treina é o treino.py. Nunca lê indicadores_risco nem desfechos_alunos.
+Aqui fica só o uso do modelo já treinado, quem treina é o treino.py. Nunca lê indicadores_risco nem desfechos_alunos.
 As variáveis são acadêmicas: sem nome, matrícula, gênero, renda ou endereço.
 """
+import functools
 import json
 import math
 
+from models import banco
 from models.banco import consultar, transacao
 
 CORTE_MEDIO = 0.15  # chance de evasão a partir da qual o risco é "médio" (um pouco acima da taxa geral, 12,8%)
@@ -22,7 +24,7 @@ SELECT a.codigo_academico AS matricula, mc.periodo_atual AS periodo, t.ano_letiv
        count(*) FILTER (WHERE r.tentativa = 1 AND starts_with(r.situacao, 'REPROVADO')) AS reprovadas
   FROM registros_academicos r JOIN turmas t USING (turma_id)
   JOIN matriculas_curso mc USING (matricula_curso_id) JOIN alunos a USING (aluno_id)
- WHERE %s::text[] IS NULL OR a.codigo_academico = ANY(%s)
+ WHERE %s::text[] IS NULL OR a.codigo_cifrado = ANY(cifrar_varios(%s))
  GROUP BY 1, 2, 3 ORDER BY 1, 3"""
 
 
@@ -53,13 +55,22 @@ def calcular_variaveis(periodo, semestres):
             min(tendencia, 0.0), mudanca, float(len(notas) > 1)]
 
 
-def variaveis(matriculas=None):
-    """{matricula: valores} dos alunos pedidos (None = todos), numa consulta só."""
+# ponytail: nota e frequência só mudam pelo importador, antes do servidor subir (como em tendencia.py), com dados
+# vivos, limpar o cache ao importar. A chave é o esquema, para os testes (cada um no seu) não se misturarem.
+@functools.cache
+def _variaveis_de_todos(esquema):
+    """{matricula: valores} de todos os alunos. Custa ~0,3 s (40 mil linhas): calculado uma vez por processo."""
     por_aluno = {}
-    for linha in consultar(POR_SEMESTRE, matriculas, matriculas):
+    for linha in consultar(POR_SEMESTRE, None, None):
         por_aluno.setdefault(linha["matricula"], (linha["periodo"], []))[1].append(linha)
     calculadas = {m: calcular_variaveis(periodo, linhas) for m, (periodo, linhas) in por_aluno.items()}
     return {m: valores for m, valores in calculadas.items() if valores}
+
+
+def variaveis(matriculas=None):
+    """{matricula: valores} dos alunos pedidos (None = todos)."""
+    todas = _variaveis_de_todos(banco.ESQUEMA)
+    return dict(todas) if matriculas is None else {m: todas[m] for m in matriculas if m in todas}
 
 
 def probabilidade(pesos, valores):
@@ -88,14 +99,21 @@ def ja_treinado():
 
 
 def prever(matriculas=None):
-    """{matricula: {probabilidade, nivel, modelo_id}} pelo modelo ativo; vazio se não há modelo ou dados do aluno."""
+    """{matricula: {probabilidade, nivel, modelo_id}} pelo modelo ativo, vazio se não há modelo ou dados do aluno."""
     modelo = ativo()
     if not modelo:
         return {}
+    todas = _previsoes(banco.ESQUEMA, modelo["id"], json.dumps(modelo["pesos"]))
+    return dict(todas) if matriculas is None else {m: todas[m] for m in matriculas if m in todas}
+
+
+@functools.lru_cache(maxsize=4)  # uma versão nova do modelo (outro id) calcula de novo, as variáveis já estão guardadas
+def _previsoes(esquema, modelo_id, pesos_json):
+    pesos = json.loads(pesos_json)
     previsoes = {}
-    for matricula, valores in variaveis(matriculas).items():
-        chance = probabilidade(modelo["pesos"], valores)
-        previsoes[matricula] = {"probabilidade": round(chance, 3), "nivel": nivel(chance), "modelo_id": modelo["id"]}
+    for matricula, valores in _variaveis_de_todos(esquema).items():
+        chance = probabilidade(pesos, valores)
+        previsoes[matricula] = {"probabilidade": round(chance, 3), "nivel": nivel(chance), "modelo_id": modelo_id}
     return previsoes
 
 

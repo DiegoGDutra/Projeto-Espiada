@@ -3,7 +3,7 @@ from flask import abort, current_app, g, request, session
 
 
 def ler_json(*obrigatorios):
-    """Corpo da requisição como dict; 400 se não for objeto JSON ou faltar campo obrigatório."""
+    """Corpo da requisição como dict, 400 se não for objeto JSON ou faltar campo obrigatório."""
     dados = request.get_json(silent=True)
     if not isinstance(dados, dict):
         abort(400, "o corpo deve ser um objeto JSON")

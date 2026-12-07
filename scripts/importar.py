@@ -28,7 +28,7 @@ LOGINS_PADRAO = [
 
 
 def criar_logins_padrao(con):
-    """Grava os LOGINS_PADRAO que ainda não existem (secretaria e professor com nome genérico, aluno com o do dataset)."""
+    """Grava os LOGINS_PADRAO que ainda não existem (secretaria e professor com nome genérico, aluno sem nome aqui)."""
     for login, perfil, senha, vinculo in LOGINS_PADRAO:
         hash_ = generate_password_hash(senha)
         if perfil == "secretaria":
@@ -38,13 +38,15 @@ def criar_logins_padrao(con):
             con.execute("""INSERT INTO usuario SELECT %s, 'professor', 'Professor', %s, NULL, docente_id
                              FROM docentes WHERE docente_id = %s ON CONFLICT DO NOTHING""", (login, hash_, vinculo))
         else:
-            con.execute("""INSERT INTO usuario SELECT %s, 'aluno', nome_sintetico, %s, aluno_id, NULL
-                             FROM alunos WHERE codigo_academico = %s ON CONFLICT DO NOTHING""", (login, hash_, vinculo))
+            con.execute("""INSERT INTO usuario SELECT %s, 'aluno', '', %s, aluno_id, NULL
+                             FROM alunos WHERE codigo_cifrado = cifrar(%s) ON CONFLICT DO NOTHING""", (login, hash_, vinculo))
     # os demais alunos e docentes: login pela matrícula / docente_id, mesma senha padrão do perfil.
     # ON CONFLICT pula quem já tem login (o aluno 1 e o docente 1 são os padrão acima).
     senha = {perfil: generate_password_hash(s) for _, perfil, s, _ in LOGINS_PADRAO}
+    # o nome do aluno fica só cifrado na tabela dele: em usuario vai vazio. Formado não ganha login.
     con.execute("""INSERT INTO usuario SELECT lower(codigo_academico) || '@simpa.test', 'aluno',
-                     nome_sintetico, %s, aluno_id, NULL FROM alunos ON CONFLICT DO NOTHING""", (senha["aluno"],))
+                     '', %s, aluno_id, NULL FROM alunos JOIN matriculas_curso USING (aluno_id)
+                    WHERE status = 'ATIVO' ON CONFLICT DO NOTHING""", (senha["aluno"],))
     con.execute("""INSERT INTO usuario SELECT 'docente' || docente_id || '@simpa.test', 'professor',
                      nome_sintetico, %s, NULL, docente_id FROM docentes ON CONFLICT DO NOTHING""", (senha["professor"],))
 
@@ -60,7 +62,7 @@ def importar(pasta=DADOS):
         for tabela in ORDEM:
             with open(pasta / f"{tabela}.csv", encoding="utf-8-sig", newline="") as f:
                 colunas = f.readline().strip()
-                # COPY lê o CSV direto (bem mais rápido que um INSERT por linha); campo vazio vira NULL
+                # COPY lê o CSV direto (bem mais rápido que um INSERT por linha), campo vazio vira NULL
                 with con.cursor().copy(f"COPY {tabela} ({colunas}) FROM STDIN WITH (FORMAT csv)") as copia:
                     copia.write(f.read())
         criar_logins_padrao(con)

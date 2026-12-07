@@ -27,6 +27,25 @@ main{width:100%;max-width:400px;}
 .erro:empty{display:none;}
 .footer-login{text-align:center;font-size:12px;color:var(--text-muted);line-height:1.6;max-width:400px;}
 .footer-login a{text-decoration:underline;}
+#etapaCodigo .card-texto{font-size:14px;line-height:1.6;color:var(--text-muted);margin-bottom:16px;}
+#etapaCodigo .card-texto b{color:var(--text-strong);}
+/* casas do código (como o "Code Slots" do React Bits, em JS puro): um input de verdade por cima das 6 casas, para
+   colar, preencher pelo SMS/e-mail e leitor de tela funcionarem; as casas só desenham os dígitos */
+.slots{position:relative;display:flex;justify-content:center;gap:8px;margin-bottom:4px;}
+.slots input{position:absolute;inset:0;width:100%;opacity:0;font-size:16px;cursor:text;}
+.slot{display:grid;place-items:center;width:44px;height:52px;border-radius:var(--radius-control);border:1px solid var(--border-default);
+  background:var(--surface-sunken);font:var(--weight-semibold) 22px/1 var(--font-sans);color:var(--text-strong);
+  transition:background var(--dur-fast) var(--ease-out),border-color var(--dur-fast) var(--ease-out);}
+.slot.cheio{background:var(--action-primary);border-color:var(--action-primary);color:var(--action-primary-text);}
+.slot.novo{animation:slot-entra var(--dur-slow) cubic-bezier(.34,1.56,.64,1);}
+.slots.focado .slot.atual{border-color:var(--border-strong);box-shadow:var(--shadow-focus);}
+.slots.focado .slot.atual::after{content:"";width:2px;height:22px;background:var(--text-strong);animation:pisca 1s steps(1) infinite;}
+.slots.errado{animation:tremer var(--dur-slow) var(--ease-out);}
+@keyframes slot-entra{0%{transform:translateY(8px) scale(.6);opacity:0}100%{transform:none;opacity:1}}
+@keyframes pisca{50%{opacity:0}}
+@keyframes tremer{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+@media (prefers-reduced-motion:reduce){.slots.focado .slot.atual::after{animation:none}}
+.voltar:not([hidden]){display:inline-block;font-size:13px;margin-top:16px;}
 </style>
 </head>
 <body>
@@ -57,12 +76,24 @@ main{width:100%;max-width:400px;}
       <div><h1>Espiada</h1><p>Monitoramento e Predição Acadêmica</p></div>
     </div>
 
-    <p class="req">* indica um campo obrigatório</p>
-    <div class="esp-input esp-input--lg"><input name="login" type="email" placeholder="E-mail*" aria-label="E-mail" required autocomplete="username"></div>
-    <div class="esp-input esp-input--lg"><input name="senha" type="password" placeholder="Senha*" aria-label="Senha" required autocomplete="current-password"></div>
+    <div id="etapaSenha">
+      <p class="req">* indica um campo obrigatório</p>
+      <div class="esp-input esp-input--lg"><input name="login" type="email" placeholder="E-mail*" aria-label="E-mail" required autocomplete="username"></div>
+      <div class="esp-input esp-input--lg"><input name="senha" type="password" placeholder="Senha*" aria-label="Senha" required autocomplete="current-password"></div>
+      <a class="forgot" href="#">Esqueceu o seu usuário ou senha?</a>
+    </div>
+    <!-- 2ª etapa, só para quem tem e-mail de verificação cadastrado -->
+    <div id="etapaCodigo" hidden>
+      <p class="card-texto">Enviamos um código de 6 dígitos para <b id="destino"></b>. Ele vale por 10 minutos.</p>
+      <div class="slots" id="slots">
+        <input name="codigo" id="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
+          aria-label="Código de verificação de 6 dígitos" autocomplete="one-time-code" disabled>
+        <span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span>
+      </div>
+    </div>
     <p class="erro" id="erro" role="alert"></p>
-    <a class="forgot" href="#">Esqueceu o seu usuário ou senha?</a>
-    <button type="submit" class="esp-btn esp-btn--primary esp-btn--lg esp-btn--block">Acessar</button>
+    <button type="submit" class="esp-btn esp-btn--primary esp-btn--lg esp-btn--block" id="enviar">Acessar</button>
+    <a class="voltar" href="/" id="voltar" hidden>Entrar com outro e-mail</a>
   </form>
   </main>
 
@@ -74,13 +105,57 @@ main{width:100%;max-width:400px;}
 <script src="/static/design/olho.js"></script>
 <script>
 efeitoOlho(document.querySelector('.mark'));
-document.getElementById('form').addEventListener('submit', async e => {
+// 1ª etapa: e-mail e senha. Com e-mail de verificação cadastrado, a resposta é 202 e pede o código (2ª etapa).
+const form = document.getElementById('form'), erro = document.getElementById('erro'), codigo = document.getElementById('codigo');
+let etapa = 'senha';
+form.addEventListener('submit', async e => {
   e.preventDefault();
-  const r = await fetch('/api/login', {method: 'POST', headers: {'Content-Type': 'application/json'},
-    body: JSON.stringify(Object.fromEntries(new FormData(e.target)))});
-  if (r.ok) location.href = 'interface.html';
-  else document.getElementById('erro').textContent = (await r.json()).erro;
+  erro.textContent = '';
+  const dados = Object.fromEntries(new FormData(form));
+  const [url, corpo] = etapa === 'senha' ? ['/api/login', {login: dados.login, senha: dados.senha}] : ['/api/login/codigo', {codigo: dados.codigo}];
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)});
+  const resposta = await r.json();
+  if (r.status === 202 && resposta.mfa) {
+    etapa = 'codigo';
+    document.getElementById('etapaSenha').hidden = true;
+    document.getElementById('etapaCodigo').hidden = false;
+    document.getElementById('destino').textContent = resposta.destino;
+    document.getElementById('voltar').hidden = false;
+    document.getElementById('enviar').textContent = 'Confirmar código';
+    form.querySelectorAll('#etapaSenha input').forEach(i => i.disabled = true);
+    codigo.disabled = false; codigo.required = true; codigo.focus();
+  } else if (r.ok) location.href = 'interface.html';
+  else {
+    erro.textContent = resposta.erro;
+    if (etapa === 'codigo') {
+      codigo.value = ''; desenharCasas();
+      slots.classList.remove('errado'); void slots.offsetWidth; slots.classList.add('errado');  // treme de novo a cada erro
+      codigo.focus();
+    }
+  }
 });
+
+// casas do código: cada dígito novo "salta" para a sua casa; com os 6, envia sozinho
+const slots = document.getElementById('slots'), casas = [...slots.querySelectorAll('.slot')];
+function desenharCasas() {
+  const digitos = codigo.value.replace(/\D/g, '').slice(0, 6);
+  codigo.value = digitos;
+  casas.forEach((casa, i) => {
+    const d = digitos[i] || '';
+    if (casa.textContent !== d) {
+      casa.textContent = d;
+      casa.classList.toggle('cheio', !!d);
+      casa.classList.remove('novo');
+      if (d) { void casa.offsetWidth; casa.classList.add('novo'); }
+    }
+    casa.classList.toggle('atual', i === Math.min(digitos.length, 5));
+  });
+  return digitos;
+}
+codigo.addEventListener('input', () => { erro.textContent = ''; if (desenharCasas().length === 6) form.requestSubmit(); });
+codigo.addEventListener('focus', () => slots.classList.add('focado'));
+codigo.addEventListener('blur', () => slots.classList.remove('focado'));
+desenharCasas();
 
 // a íris do logo segue o mouse, sem sair do globo do olho
 const pupila = document.getElementById('pupila');

@@ -8,7 +8,7 @@
 <script src="/static/design/tema.js"></script>
 <script src="/static/design/clique.js" defer></script>
 <style>
-/* Cores, fonte, raios e peças esp-* vêm de /static/design; aqui fica só o que é desta tela. Regras: design.md */
+/* Cores, fonte, raios e peças esp-* vêm de /static/design, aqui fica só o que é desta tela. Regras: design.md */
 *{box-sizing:border-box;margin:0;padding:0;}
 [hidden]{display:none!important;}
 html{scroll-padding-top:calc(var(--layout-topbar-h) + 16px);}
@@ -56,6 +56,9 @@ h3,h4,b,strong,th{font-weight:var(--weight-medium);}
 .app-footer a{text-decoration:underline;}
 .section{display:none;}
 .section.active{display:block;animation:esp-fade var(--dur-base) var(--ease-out);}
+/* esmaecer ao trocar de tela ou de conteúdo: área, sub-aba, painel desenhado de novo, resultado e ficha */
+@keyframes surgir{from{opacity:0;transform:translateY(6px)}}
+.section.active [data-aba]:not([hidden]),.panel,.predict-result.show,#modalFicha>*,#turmaAlunos>*{animation:surgir var(--dur-slow) var(--ease-out) both;}
 
 /* Painéis (cinza, sem borda) e cartões (brancos, com borda) */
 .panel{background:var(--surface-panel);border-radius:var(--radius-panel);padding:16px;margin-bottom:16px;min-width:0;}
@@ -151,6 +154,7 @@ tbody tr:last-child td{border-bottom:none;}
 .sugestoes:empty{display:none;}
 .sugestoes .esp-listcard{justify-content:space-between;}
 .predict-box input[type=search]{flex:1;min-width:220px;}
+.predicao-progresso{margin:12px 0 16px;max-width:520px;}
 #audBody td{overflow-wrap:anywhere;}  /* e-mail e JSON enviado não têm espaço: sem isso, estouram a tabela */
 
 /* Predição e ficha do aluno */
@@ -223,6 +227,26 @@ tbody tr:last-child td{border-bottom:none;}
 .est-nivel svg{width:96px;height:12px;flex-shrink:0;}
 .est-nivel svg line{stroke:var(--serie-1);stroke-width:2;}
 .est-nivel svg circle{fill:var(--serie-1);}
+/* gráficos: cada um cresce do zero até o valor real ao ser desenhado (--i escalona as barras uma após a outra) */
+@property --varre{syntax:"<angle>";inherits:false;initial-value:360deg;}
+@keyframes cresce-x{from{transform:scaleX(0)}}
+@keyframes cresce-y{from{transform:scaleY(0)}}
+@keyframes cresce{from{transform:scale(0)}}
+@keyframes desenha{from{stroke-dashoffset:1}}
+@keyframes revela{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0 0 0 0)}}
+@keyframes varre{from{--varre:0deg}}
+.bar-fill{transform-origin:left;animation:cresce-x var(--dur-grafico) var(--ease-out) both;animation-delay:calc(var(--i,0) * 60ms);}
+.bar-track.pilha,.est-pilha{animation:revela var(--dur-grafico) var(--ease-out) both;animation-delay:calc(var(--i,0) * 60ms);}
+.bar-track.pilha .bar-fill{animation:none;}
+.bar-row{--i:0;}
+.est-grafico .barra{transform-box:fill-box;transform-origin:bottom;animation:cresce-y var(--dur-grafico) var(--ease-out) both;animation-delay:calc(var(--i,0) * 25ms);}
+.est-grafico .caixa{transform-box:fill-box;transform-origin:left;animation:cresce-x var(--dur-grafico) var(--ease-out) both;animation-delay:calc(var(--i,0) * 40ms);}
+.traco{stroke-dasharray:1;animation:desenha var(--dur-grafico) var(--ease-in-out) both;}
+.ponto{animation:esp-fade var(--dur-slow) var(--ease-out) both;animation-delay:var(--dur-grafico);}
+.rede .area,.rede circle:not(.alvo){transform-origin:260px 150px;animation:cresce var(--dur-grafico) var(--ease-out) both;}
+.rosca{mask:conic-gradient(#000 var(--varre),transparent 0);animation:varre var(--dur-grafico) var(--ease-in-out) both;}
+.est-nivel svg line{transform-box:fill-box;transform-origin:center;animation:cresce-x var(--dur-grafico) var(--ease-out) both;}
+.est-nivel svg circle{animation:esp-fade var(--dur-slow) var(--ease-out) both;animation-delay:var(--dur-grafico);}
 
 .esp-bottomnav{display:none;}
 @media (max-width:1023px){
@@ -283,7 +307,7 @@ tbody tr:last-child td{border-bottom:none;}
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-chart-column" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol><symbol id="i-brain-circuit" viewBox="0 0 24 24"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M9 13a4.5 4.5 0 0 0 3-4"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M12 13h4"/><path d="M12 18h6a2 2 0 0 1 2 2v1"/><path d="M12 8h8"/><path d="M16 8V5a2 2 0 0 1 2-2"/><circle cx="16" cy="13" r=".5"/><circle cx="18" cy="3" r=".5"/><circle cx="20" cy="21" r=".5"/><circle cx="20" cy="8" r=".5"/></symbol><symbol id="i-graduation-cap" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-layout-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol><symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol><symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol><symbol id="i-percent" viewBox="0 0 24 24"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></symbol><symbol id="i-trending-up" viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol><symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="i-chart-line" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol><symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol><symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol><symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></symbol><symbol id="i-user-round" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol><symbol id="i-message-square" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol><symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-house" viewBox="0 0 24 24"><path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/><path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-chart-column" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></symbol><symbol id="i-brain-circuit" viewBox="0 0 24 24"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M9 13a4.5 4.5 0 0 0 3-4"/><path d="M6.003 5.125A3 3 0 0 0 6.401 6.5"/><path d="M3.477 10.896a4 4 0 0 1 .585-.396"/><path d="M6 18a4 4 0 0 1-1.967-.516"/><path d="M12 13h4"/><path d="M12 18h6a2 2 0 0 1 2 2v1"/><path d="M12 8h8"/><path d="M16 8V5a2 2 0 0 1 2-2"/><circle cx="16" cy="13" r=".5"/><circle cx="18" cy="3" r=".5"/><circle cx="20" cy="21" r=".5"/><circle cx="20" cy="8" r=".5"/></symbol><symbol id="i-graduation-cap" viewBox="0 0 24 24"><path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z"/><path d="M22 10v6"/><path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-layout-dashboard" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol><symbol id="i-activity" viewBox="0 0 24 24"><path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"/></symbol><symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M3 12h.01"/><path d="M3 18h.01"/><path d="M3 6h.01"/><path d="M8 12h13"/><path d="M8 18h13"/><path d="M8 6h13"/></symbol><symbol id="i-percent" viewBox="0 0 24 24"><line x1="19" x2="5" y1="5" y2="19"/><circle cx="6.5" cy="6.5" r="2.5"/><circle cx="17.5" cy="17.5" r="2.5"/></symbol><symbol id="i-trending-up" viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></symbol><symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" x2="4" y1="22" y2="15"/></symbol><symbol id="i-layers" viewBox="0 0 24 24"><path d="m12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83Z"/><path d="m22 17.65-9.17 4.16a2 2 0 0 1-1.66 0L2 17.65"/><path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65"/></symbol><symbol id="i-circle-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="i-chart-line" viewBox="0 0 24 24"><path d="M3 3v16a2 2 0 0 0 2 2h16"/><path d="m19 9-5 5-4-4-3 3"/></symbol><symbol id="i-bot" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></symbol><symbol id="i-file-text" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol><symbol id="i-sliders-horizontal" viewBox="0 0 24 24"><line x1="21" x2="14" y1="4" y2="4"/><line x1="10" x2="3" y1="4" y2="4"/><line x1="21" x2="12" y1="12" y2="12"/><line x1="8" x2="3" y1="12" y2="12"/><line x1="21" x2="16" y1="20" y2="20"/><line x1="12" x2="3" y1="20" y2="20"/><line x1="14" x2="14" y1="2" y2="6"/><line x1="8" x2="8" y1="10" y2="14"/><line x1="16" x2="16" y1="18" y2="22"/></symbol><symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol><symbol id="i-user-plus" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></symbol><symbol id="i-user-round" viewBox="0 0 24 24"><circle cx="12" cy="8" r="5"/><path d="M20 21a8 8 0 0 0-16 0"/></symbol><symbol id="i-message-square" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></symbol><symbol id="i-landmark" viewBox="0 0 24 24"><line x1="3" x2="21" y1="22" y2="22"/><line x1="6" x2="6" y1="18" y2="11"/><line x1="10" x2="10" y1="18" y2="11"/><line x1="14" x2="14" y1="18" y2="11"/><line x1="18" x2="18" y1="18" y2="11"/><polygon points="12 2 20 7 4 7"/></symbol><symbol id="i-shield-check" viewBox="0 0 24 24"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></symbol></svg>
 <div class="app">
 <aside class="esp-sidebar lateral" id="lateral" aria-label="Menu">
   <div class="esp-rail">
@@ -443,7 +467,7 @@ tbody tr:last-child td{border-bottom:none;}
     </div>
   </section>
 
-  <!-- ESTATÍSTICA (professor: só as próprias turmas; secretaria: tudo, mais fatores de evasão e comparação entre grupos) -->
+  <!-- ESTATÍSTICA (professor: só as próprias turmas, secretaria: tudo, mais fatores de evasão e comparação entre grupos) -->
   <section class="section" id="sec-estatistica">
     <div class="filters" data-aba="resumo desempenho evolucao">
       <select id="estPeriodo" aria-label="Período"><option value="">Todos os períodos</option></select>
@@ -476,6 +500,7 @@ tbody tr:last-child td{border-bottom:none;}
       </div>
       <div class="pager" id="turmaPager"></div>
     </div>
+    <div class="panel" id="turmaAlunos" hidden></div>
   </section>
 
   <!-- RELATORIOS -->
@@ -534,9 +559,35 @@ tbody tr:last-child td{border-bottom:none;}
           pattern="(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,}"
           title="8+ caracteres com maiúscula, minúscula, número e caractere especial">
           <small>8+ caracteres, com maiúscula, minúscula, número e caractere especial</small></label>
+        <label>E-mail de verificação (opcional)<input name="email_mfa" type="email" maxlength="254" autocomplete="off">
+          <small>Se preenchido, o login pede também um código mandado para este e-mail</small></label>
       </div>
       <button class="esp-btn esp-btn--primary">Cadastrar</button>
       <p class="msg" role="status" id="cadMsg"></p>
+    </form>
+    <div class="panel" data-aba="usuarios">
+      <h3>Perfis de acesso</h3>
+      <p class="vazio" style="margin-bottom:12px">Aluno vê só o próprio desempenho e o próprio nível de risco, sem a porcentagem. Professor vê só os alunos das próprias turmas, gera e altera a predição deles e vê a estatística das próprias turmas. Secretaria vê todos os alunos, a estatística completa e o modelo, e cuida da área Config. Desativar um acesso não apaga nada: a pessoa só deixa de entrar, e quem estava logado cai na próxima ação.</p>
+      <div class="filters">
+        <input type="search" id="usuBusca" placeholder="Buscar por e-mail ou nome…" aria-label="Buscar usuário">
+        <select id="usuPerfil" aria-label="Perfil"><option value="">Todos os perfis</option><option value="aluno">Aluno</option><option value="professor">Professor</option><option value="secretaria">Secretaria</option></select>
+        <button class="esp-btn esp-btn--secondary" type="button" id="usuBuscar">Buscar</button>
+      </div>
+      <p class="vazio" id="usuTotal" style="margin-bottom:10px"></p>
+      <div class="table-wrap em-cartoes">
+        <table class="ficha">
+          <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Vínculo</th><th>Verificação por e-mail</th><th>Acesso</th><th><span hidden>Ação</span></th></tr></thead>
+          <tbody id="usuBody"><tr><td colspan="7" class="vazio">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="msg" role="status" id="usuMsg"></p>
+    </div>
+    <form class="panel" id="instForm" data-aba="instituicao">
+      <h3>Dados institucionais</h3>
+      <p class="vazio" style="margin-bottom:12px">Aparecem na página Sobre e na Política de Privacidade, para qualquer visitante. Campo vazio mostra o aviso de "a preencher". O CNPJ é conferido pelos dígitos verificadores.</p>
+      <div class="form-grid" id="instCampos"><p class="vazio">Carregando…</p></div>
+      <button class="esp-btn esp-btn--primary">Salvar</button>
+      <p class="msg" role="status" id="instMsg"></p>
     </form>
     <div class="panel" data-aba="auditoria">
       <h3>Registro de uso</h3>
@@ -578,7 +629,7 @@ tbody tr:last-child td{border-bottom:none;}
 <script src="/static/design/olho.js"></script>
 <script>
 const alunos = [];
-// áreas (faixa) e sub-abas (menu) de cada perfil; a API confere de novo e recusa o resto (403). Sem "perfis" = professor e secretaria
+// áreas (faixa) e sub-abas (menu) de cada perfil, a API confere de novo e recusa o resto (403). Sem "perfis" = professor e secretaria
 const AREAS = [
   {id:"meu", nome:"Início", icone:"house", perfis:["aluno"], secao:"meu", abas:[
     {id:"desempenho", nome:"Desempenho", icone:"user-round", titulo:"Meu desempenho", sub:"Suas notas, frequência e histórico de risco"},
@@ -606,7 +657,8 @@ const AREAS = [
   {id:"config", nome:"Config.", icone:"settings", perfis:["secretaria"], secao:"config", abas:[
     {id:"predicoes", nome:"Predições", icone:"sliders-horizontal", titulo:"Configurar predições", sub:"Recálculo em lote e pesos das regras"},
     {id:"avisos", nome:"Avisos", icone:"bell", titulo:"Avisos", sub:"Aviso de alto risco para a coordenação"},
-    {id:"usuarios", nome:"Usuários", icone:"user-plus", titulo:"Usuários", sub:"Cadastro de quem acessa o sistema"},
+    {id:"usuarios", nome:"Usuários", icone:"user-plus", titulo:"Usuários e acesso", sub:"Quem acessa o sistema e o que cada perfil vê"},
+    {id:"instituicao", nome:"Instituição", icone:"landmark", titulo:"Dados institucionais", sub:"Mostrados na página Sobre e na Política de Privacidade"},
     {id:"auditoria", nome:"Auditoria", icone:"shield-check", titulo:"Auditoria", sub:"Quem fez o quê no sistema, e quando"}]}];
 const PERFIL = {aluno:"Aluno", professor:"Professor", secretaria:"Secretaria/coordenação"};
 
@@ -633,10 +685,71 @@ document.getElementById("cadastroForm").addEventListener("submit", async e=>{
   e.preventDefault();
   const dados = Object.fromEntries(new FormData(e.target)), msg = document.getElementById("cadMsg");
   if(dados.perfil==="secretaria") delete dados.vinculo;
+  if(!dados.email_mfa) delete dados.email_mfa;
   try{
     const u = await api("/api/usuarios",{json:dados});
     msg.style.color = "var(--risk-low-text)"; msg.textContent = `Usuário ${u.login} cadastrado como ${PERFIL[u.perfil]}.`;
     e.target.reset(); cadPerfil.dispatchEvent(new Event("change"));
+  }catch(err){ msg.style.color = "var(--risk-high-text)"; msg.textContent = err.message; }
+});
+// perfis de acesso (só secretaria): busca usuários e desativa ou reativa o acesso
+async function carregarUsuarios(){
+  const el = document.getElementById("usuBody");
+  const params = new URLSearchParams({busca: document.getElementById("usuBusca").value.trim(), perfil: document.getElementById("usuPerfil").value});
+  try{
+    const r = await api("/api/usuarios?" + params);
+    document.getElementById("usuTotal").textContent = `${r.total.toLocaleString("pt-BR")} usuário${r.total===1?"":"s"}` + (r.total > r.linhas.length ? ` · mostrando os ${r.linhas.length} primeiros; refine a busca` : "");
+    el.innerHTML = r.linhas.map(u=>`<tr><td>${esc(u.nome)}</td><td data-l="E-mail">${esc(u.login)}</td><td data-l="Perfil">${PERFIL[u.perfil]}</td>
+      <td data-l="Vínculo">${u.matricula ? esc(u.matricula) : u.docente_id ? `docente nº ${u.docente_id}` : "—"}</td>
+      <td data-l="Verificação"><button type="button" class="abrir" data-mfa="${esc(u.login)}" data-email="${esc(u.email_mfa||"")}"
+        aria-label="${u.email_mfa ? "Trocar ou tirar" : "Cadastrar"} o e-mail de verificação de ${esc(u.login)}">${u.email_mfa ? esc(u.email_mfa) : "Desligada · cadastrar"}</button></td>
+      <td data-l="Acesso"><span class="badge ${u.ativo ? "neutro" : "alto"}">${u.ativo ? "Ativo" : "Desativado"}</span></td>
+      <td><button type="button" class="esp-btn esp-btn--secondary esp-btn--sm" data-login="${esc(u.login)}" data-ativo="${!u.ativo}">${u.ativo ? "Desativar" : "Reativar"}</button></td></tr>`).join("")
+      || `<tr><td colspan="7" class="vazio">Nenhum usuário encontrado.</td></tr>`;
+  }catch(err){ el.innerHTML = `<tr><td colspan="7" class="erro-msg">${esc(err.message)}</td></tr>`; }
+}
+document.getElementById("usuBuscar").addEventListener("click", carregarUsuarios);
+document.getElementById("usuPerfil").addEventListener("change", carregarUsuarios);
+document.getElementById("usuBusca").addEventListener("keydown", e=>{ if(e.key==="Enter") carregarUsuarios(); });
+// e-mail de verificação (MFA): com ele cadastrado, o login pede também um código mandado para esse e-mail
+document.getElementById("usuBody").addEventListener("click", async e=>{
+  const b = e.target.closest("[data-mfa]"); if(!b) return;
+  const msg = document.getElementById("usuMsg");
+  const email = prompt(`E-mail que recebe o código de verificação de ${b.dataset.mfa} (deixe vazio para desligar):`, b.dataset.email);
+  if(email===null) return;  // cancelou
+  try{
+    const u = await api(`/api/usuarios/${encodeURIComponent(b.dataset.mfa)}/email_mfa`, {method:"PUT", json:{email_mfa: email.trim()}});
+    msg.style.color = "var(--risk-low-text)";
+    msg.textContent = u.email_mfa ? `Verificação por e-mail ligada para ${u.login}: o código vai para ${u.email_mfa}.` : `Verificação por e-mail desligada para ${u.login}.`;
+    carregarUsuarios();
+  }catch(err){ msg.style.color = "var(--risk-high-text)"; msg.textContent = err.message; }
+});
+document.getElementById("usuBody").addEventListener("click", async e=>{
+  const b = e.target.closest("[data-login]"); if(!b) return;
+  const msg = document.getElementById("usuMsg"), ativar = b.dataset.ativo === "true";
+  if(!ativar && !confirm(`Desativar o acesso de ${b.dataset.login}? A pessoa deixa de entrar no sistema até ser reativada.`)) return;
+  try{
+    const u = await api(`/api/usuarios/${encodeURIComponent(b.dataset.login)}/ativo`, {method:"PUT", json:{ativo: ativar}});
+    msg.style.color = "var(--risk-low-text)"; msg.textContent = `Acesso de ${u.login} ${u.ativo ? "reativado" : "desativado"}.`;
+    carregarUsuarios();
+  }catch(err){ msg.style.color = "var(--risk-high-text)"; msg.textContent = err.message; }
+});
+// dados institucionais (só secretaria): aparecem na página Sobre
+async function carregarInstituicao(){
+  const el = document.getElementById("instCampos");
+  try{
+    el.innerHTML = (await api("/api/config/instituicao")).map(c=>`<label>${esc(c.rotulo)}
+      <input name="${c.campo}" maxlength="${c.maximo}" value="${esc(c.valor)}" ${c.campo==="email_encarregado" ? 'type="email"' : ""}>
+      ${c.alterado_em ? `<small>alterado em ${quando(c.alterado_em)}</small>` : ""}</label>`).join("");
+  }catch(err){ el.innerHTML = `<p class="erro-msg">${esc(err.message)}</p>`; }
+}
+document.getElementById("instForm").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const msg = document.getElementById("instMsg");
+  try{
+    await api("/api/config/instituicao", {method:"PUT", json:Object.fromEntries(new FormData(e.target))});
+    msg.style.color = "var(--risk-low-text)"; msg.textContent = "Dados salvos. A página Sobre já mostra os novos valores.";
+    carregarInstituicao();
   }catch(err){ msg.style.color = "var(--risk-high-text)"; msg.textContent = err.message; }
 });
 // feedback do aluno: grava pela API e atualiza a lista "Meus feedbacks"
@@ -679,7 +792,7 @@ recalcBtn.addEventListener("click", async ()=>{
   }catch(err){ recalcBtn.disabled = false; recalcMsg.style.color = "var(--risk-high-text)"; recalcMsg.textContent = err.message; }
 });
 
-// relatórios: a API devolve título, resumo, colunas e linhas; a tela mostra, o CSV vem pronto da API e o PDF sai
+// relatórios: a API devolve título, resumo, colunas e linhas, a tela mostra, o CSV vem pronto da API e o PDF sai
 // da impressão do navegador numa janela só com o relatório
 const relUrl = (tipo, params) => `/api/relatorios/${tipo}?` + new URLSearchParams(params);
 const relCelula = v => typeof v==="number" ? String(v).replace(".", ",") : esc(v ?? "—");
@@ -801,11 +914,36 @@ function renderTurmas(){
   const busca = document.getElementById("turmaBusca").value.toLowerCase(), sem = document.getElementById("turmaSemestre").value;
   const rows = turmas.filter(t=>(sem===""||t.semestre===sem) &&
     `${t.codigo_turma} ${t.disciplina} ${t.docente}`.toLowerCase().includes(busca));
-  document.getElementById("turmaTotal").textContent = `${rows.length} turma${rows.length===1?"":"s"}`;
-  document.getElementById("turmaBody").innerHTML = paginar("turmas", rows, "turmaPager", renderTurmas).map(t=>`<tr><td>${esc(t.codigo_turma)}</td><td data-l="Disciplina">${esc(t.disciplina)}</td>
+  document.getElementById("turmaTotal").textContent = `${rows.length} turma${rows.length===1?"":"s"} · clique no código da turma para ver os alunos e o risco`;
+  document.getElementById("turmaBody").innerHTML = paginar("turmas", rows, "turmaPager", renderTurmas).map(t=>`<tr><td><button type="button" class="abrir" data-turma="${t.turma_id}" title="Ver alunos e risco">${esc(t.codigo_turma)}</button></td><td data-l="Disciplina">${esc(t.disciplina)}</td>
     <td data-l="Docente">${esc(t.docente)}</td><td data-l="Semestre">${t.semestre}</td><td data-l="Turno">${esc(t.turno)}</td><td data-l="Modalidade">${esc(t.modalidade)}</td><td data-l="Vagas">${t.vagas}</td></tr>`).join("")
     || `<tr><td colspan="7" class="vazio">Nenhuma turma encontrada.</td></tr>`;
 }
+// alunos e risco de uma turma, a partir do relatório da turma (a API já barra turma de outro professor)
+const nivelDe = {"baixo":"baixo", "médio":"medio", "alto":"alto"}, ordemRisco = {alto:0, medio:1, baixo:2};
+async function mostrarAlunosTurma(id){
+  const el = document.getElementById("turmaAlunos");
+  el.hidden = false; el.innerHTML = `<p class="vazio">Carregando…</p>`; el.scrollIntoView({block:"start"});
+  try{
+    const r = await api(relUrl("turma", {turma:id})), resumo = Object.fromEntries(r.resumo);
+    const linhas = r.linhas.map(l=>({...l, nivel:nivelDe[l.risco]}))
+      .sort((a,b)=>(ordemRisco[a.nivel]??9)-(ordemRisco[b.nivel]??9) || (b.chance??0)-(a.chance??0));  // formados no fim
+    el.innerHTML = `<h3>${esc(r.titulo.replace("Relatório da turma ", "Turma "))}</h3>
+      <p class="vazio" style="margin-bottom:12px">${resumo["Alunos"]} alunos · risco alto ${resumo["Risco alto"]}, médio ${resumo["Risco médio"]}, baixo ${resumo["Risco baixo"]} · nota média ${inteiro(resumo["Nota média"])} · frequência média ${inteiro(resumo["Frequência média (%)"])}%</p>
+      <div class="table-wrap em-cartoes"><table class="ficha">
+        <thead><tr><th>Aluno</th><th>Matrícula</th><th>Nota</th><th>Frequência</th><th>Situação</th><th>Risco</th></tr></thead>
+        <tbody>${linhas.map(l=>`<tr><td>${l.nivel ? `<button type="button" class="abrir" data-matricula="${esc(l.matricula)}">${esc(l.nome)}</button>` : esc(l.nome)}</td>
+          <td data-l="Matrícula">${esc(l.matricula)}</td><td data-l="Nota">${inteiro(l.nota)}</td><td data-l="Frequência">${l.frequencia==null ? "—" : inteiro(l.frequencia)+"%"}</td>
+          <td data-l="Situação">${esc(l.situacao)}</td><td data-l="Risco">${l.nivel ? `<span class="badge ${l.nivel}">${comPct(riskLabel[l.nivel], {probabilidade: l.chance==null ? null : l.chance/100})}</span>` : `<span class="vazio">${esc(l.risco)}</span>`}</td></tr>`).join("")
+          || `<tr><td colspan="6" class="vazio">Nenhum aluno nesta turma.</td></tr>`}</tbody></table></div>`;
+  }catch(err){ el.innerHTML = `<p class="erro-msg">${esc(err.message)}</p>`; }
+}
+document.getElementById("turmaBody").addEventListener("click", e=>{
+  const b = e.target.closest("[data-turma]"); if(b) mostrarAlunosTurma(b.dataset.turma);
+});
+document.getElementById("turmaAlunos").addEventListener("click", e=>{
+  const b = e.target.closest("[data-matricula]"); if(b) openModal({matricula: b.dataset.matricula});
+});
 [["turmaBusca","input"],["turmaSemestre","change"]].forEach(([id,ev])=>document.getElementById(id).addEventListener(ev, ()=>{ pagina.turmas = 0; renderTurmas(); }));
 document.getElementById("feedbackForm").addEventListener("submit", async e=>{
   e.preventDefault();
@@ -821,10 +959,10 @@ document.getElementById("feedbackForm").addEventListener("submit", async e=>{
   finally{ botao.disabled = false; }
 });
 const riskLabel = {alto:"Alto",medio:"Médio",baixo:"Baixo"};
-// nível com a chance de evasão do modelo treinado, quando houver: "Alto — 42%"
+// nível seguido da chance de evasão do modelo treinado, quando houver (Alto e 42%, por exemplo)
 const comPct = (rotulo, x) => x?.probabilidade==null ? rotulo : `${rotulo} — ${Math.round(x.probabilidade*100)}%`;
 const rotuloRisco = n => "Risco " + riskLabel[n].toLowerCase();
-const riskColor = {alto:"var(--risk-high)",medio:"var(--risk-medium)",baixo:"var(--risk-low)"};  // preenchimento; texto usa riskTexto
+const riskColor = {alto:"var(--risk-high)",medio:"var(--risk-medium)",baixo:"var(--risk-low)"};  // preenchimento, texto usa riskTexto
 const riskTexto = {alto:"var(--risk-high-text)",medio:"var(--risk-medium-text)",baixo:"var(--risk-low-text)"};
 
 const ic = n => `<svg class="ic" aria-hidden="true"><use href="#i-${n}"/></svg>`;
@@ -865,8 +1003,10 @@ function abrirRota(){
   if(secao==="avaliacao" && (antes!=="modelo" || !avaliacao)) carregarAvaliacao();  // recalcula ao entrar na área: as predições podem ter mudado
   if(secao==="estatistica") abrirEstatistica();
   if(rota==="config/auditoria") carregarAuditoria();
+  if(rota==="config/usuarios") carregarUsuarios();
+  if(rota==="config/instituicao") carregarInstituicao();
 }
-// mostra só os blocos da sub-aba aberta; quem redesenha blocos com data-aba chama de novo
+// mostra só os blocos da sub-aba aberta, quem redesenha blocos com data-aba chama de novo
 function aplicarAba(){
   document.querySelectorAll(".section.active [data-aba]").forEach(e=>{ e.hidden = !e.dataset.aba.split(" ").includes(abaAtual); });
 }
@@ -934,7 +1074,7 @@ function renderGrafico(lista){
   // agrupa por período do curso (as turmas de verdade, por disciplina, ficam na sub-aba Turmas)
   const turmas = [...new Set(lista.map(a=>a.periodo))].sort((a,b)=>a-b);
   const avisoHistorico = turmas.includes(1) ? `<p class="note">No 1º período, os alunos têm menos de 8 registros e o risco fica limitado a médio. A ausência de risco alto vem dessa regra e não significa que eles estejam seguros.</p>` : "";
-  el.innerHTML = turmas.map(t=>{
+  el.innerHTML = turmas.map((t,i)=>{
     const daTurma = lista.filter(a=>a.periodo===t);
     const counts = contarRisco(daTurma);
     const pct = r => Math.round(counts[r]/daTurma.length*100);
@@ -944,11 +1084,11 @@ function renderGrafico(lista){
          <span class="val">${daTurma.length}</span>`
       : `<div class="bar-track"><div class="bar-fill" style="width:${pct("alto")}%;background:var(--risk-high)"></div></div>
          <span class="val">${pct("alto")}%</span>`;
-    return `<div class="bar-row"><span class="name">${t}º período</span>${barra}</div>`;
+    return `<div class="bar-row" style="--i:${i}"><span class="name">${t}º período</span>${barra}</div>`;
   }).join("") + (tipo==="empilhado" ? legendaRisco() : "") + avisoHistorico;
 }
 // gráfico em rede (radar): um eixo por período, com quantos alunos estão com risco (alto ou médio).
-// Mostra sempre todos os períodos (comparar é o objetivo); o escolhido no filtro fica destacado.
+// Mostra sempre todos os períodos (comparar é o objetivo), o escolhido no filtro fica destacado.
 function graficoRede(){
   const turmas = [...new Set(alunos.map(a=>a.periodo))].sort((a,b)=>a-b);
   const escolhida = document.getElementById("painelTurma").value;
@@ -1068,6 +1208,26 @@ const analiseHtml = r => `<div class="analise">
   ${r.justificativa ? `<p>Justificativa: ${esc(r.justificativa)}</p>` : ""}
   ${(r.ajustes||[]).map(t=>`<p class="vazio">Regra dura: ${esc(t)}.</p>`).join("")}
   ${r.aviso ? `<p class="vazio">LLM indisponível; ${r.modelo_risco_id ? "a predição saiu sem comentário" : "valeu o cálculo por regras"} (${esc(r.aviso)}).</p>` : ""}</div>`;
+// barra da predição. A API responde de uma vez só, então a barra anda pelo tempo (rápido no começo, devagar perto do
+// fim) e completa quando chega a resposta. A 1ª chamada à LLM carrega o modelo na memória e leva uns 20 s; as outras, uns 6 s.
+const ETAPAS_PREDICAO = [[0, "Lendo o histórico do aluno…"], [1, "Calculando o risco…"],
+  [2.5, "A LLM está analisando o aluno…"], [10, "A LLM está carregando o modelo na memória (só na primeira vez)…"]];
+function barraPredicao(depoisDe){
+  depoisDe.insertAdjacentHTML("afterend", `<div class="esp-progress esp-progress--ativo predicao-progresso" role="progressbar"
+    aria-label="Gerando predição" aria-valuemin="0" aria-valuemax="100"><div class="esp-progress__track"><div class="esp-progress__seg"></div></div>
+    <div class="esp-progress__legend" aria-live="polite"></div></div>`);
+  const el = depoisDe.nextElementSibling, seg = el.querySelector(".esp-progress__seg"), texto = el.querySelector(".esp-progress__legend");
+  const inicio = performance.now();
+  const passo = () => {
+    const s = (performance.now() - inicio) / 1000, p = 95 * (1 - Math.exp(-s / 5));  // nunca chega a 100 sozinha
+    seg.style.width = p + "%"; el.setAttribute("aria-valuenow", Math.round(p));
+    const etapa = ETAPAS_PREDICAO.filter(([t]) => s >= t).at(-1)[1];
+    if(texto.textContent !== etapa) texto.textContent = etapa;
+  };
+  passo();
+  const id = setInterval(passo, 200);
+  return { fim(){ clearInterval(id); seg.style.width = "100%"; setTimeout(() => el.remove(), 350); } };
+}
 // a predição gerada vira o risco mostrado no painel e na tabela, sem recarregar a página
 function atualizaRisco(matricula, r){
   const a = alunos.find(x=>x.matricula===matricula);
@@ -1131,8 +1291,9 @@ async function mostrarFicha(matricula, el, resultado=null){
     const prever = el.querySelector("#fichaPrever");
     if(prever) prever.addEventListener("click", async ()=>{
       prever.disabled = true; prever.textContent = "Gerando…";
-      try{ const r = await api(`/api/alunos/${matricula}/predicao`,{method:"POST"}); atualizaRisco(matricula, r); mostrarFicha(matricula, el, r); }
-      catch(err){ prever.disabled = false; prever.textContent = "Gerar predição"; prever.insertAdjacentHTML("afterend", `<p class="erro-msg">${err.message}</p>`); }
+      const barra = barraPredicao(prever);
+      try{ const r = await api(`/api/alunos/${matricula}/predicao`,{method:"POST"}); barra.fim(); atualizaRisco(matricula, r); mostrarFicha(matricula, el, r); }
+      catch(err){ barra.fim(); prever.disabled = false; prever.textContent = "Gerar predição"; prever.insertAdjacentHTML("afterend", `<p class="erro-msg">${err.message}</p>`); }
     });
     const alterar = el.querySelector("#fichaAlterar");
     if(alterar) alterar.addEventListener("submit", async e=>{
@@ -1208,10 +1369,12 @@ document.getElementById("predictBtn").addEventListener("click",async ()=>{
   if(!a) return;
   const botao = document.getElementById("predictBtn"), erro = document.getElementById("predictErro");
   botao.disabled = true; botao.textContent = "Gerando…"; erro.textContent = "";  // a LLM leva alguns segundos
+  document.getElementById("predictResult").classList.remove("show");
+  const barra = barraPredicao(botao.closest(".predict-box"));
   let r;
   try{ r = await api(`/api/alunos/${a.matricula}/predicao`,{method:"POST"}); }
   catch(err){ erro.textContent = err.message; return; }
-  finally{ botao.disabled = false; botao.textContent = "Gerar predição"; }
+  finally{ barra.fim(); botao.disabled = false; botao.textContent = "Gerar predição"; }
   atualizaRisco(a.matricula, r);
   const {risco, fatores} = r;
   const badge = document.getElementById("gaugeBadge");
@@ -1252,8 +1415,8 @@ function graficoRoc(roc, valorAuc){
   return `<svg class="roc" viewBox="0 0 270 268" role="img" aria-label="Curva ROC das regras, AUC ${dec(valorAuc)}">
     <line class="eixo" x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(0)}"/><line class="eixo" x1="${x(0)}" y1="${y(0)}" x2="${x(0)}" y2="${y(1)}"/>
     <line class="acaso" x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}"/>
-    <polyline points="${pontos}"/>
-    ${roc.slice(1,-1).map(p=>`<circle cx="${x(p.fpr)}" cy="${y(p.tpr)}" r="3"><title>pontuação ≥ ${p.corte}: acerta ${pct(p.tpr)} de quem evadiu, alarme falso em ${pct(p.fpr)} de quem ficou</title></circle>`).join("")}
+    <polyline class="traco" pathLength="1" points="${pontos}"/>
+    ${roc.slice(1,-1).map(p=>`<circle class="ponto" cx="${x(p.fpr)}" cy="${y(p.tpr)}" r="3"><title>pontuação ≥ ${p.corte}: acerta ${pct(p.tpr)} de quem evadiu, alarme falso em ${pct(p.fpr)} de quem ficou</title></circle>`).join("")}
     <text x="${x(.5)}" y="${y(0)+26}" text-anchor="middle">alarme falso (taxa de falso positivo)</text>
     <text x="12" y="${y(.5)}" text-anchor="middle" transform="rotate(-90 12 ${y(.5)})">acerto (revocação)</text>
     <text x="${x(.62)}" y="${y(.5)}">acaso (AUC 0,5)</text>
@@ -1285,8 +1448,8 @@ function painelModelo(t, corte){
 function renderAvaliacao(){
   const a = avaliacao, g = a.regras, corte = document.getElementById("avCorte")?.value || "medio_ou_alto", m = g.cortes[corte];
   const maior = Math.max(...Object.values(g.por_nivel).map(n=>n.taxa||0), .01);
-  const barras = ["alto","medio","baixo"].map(n=>{ const d = g.por_nivel[n]; return `
-    <div class="bar-row"><span class="name">${riskLabel[n]}</span>
+  const barras = ["alto","medio","baixo"].map((n,i)=>{ const d = g.por_nivel[n]; return `
+    <div class="bar-row" style="--i:${i}"><span class="name">${riskLabel[n]}</span>
       <div class="bar-track"><div class="bar-fill" style="width:${(d.taxa||0)/maior*100}%;background:${riskColor[n]}"></div></div>
       <span class="val" style="width:52px">${pct(d.taxa)}</span></div>
     <p class="vazio" style="margin:-8px 0 12px 86px">${d.evasoes} evasões em ${d.alunos} alunos${d.ic?` · ${faixa(d.ic)}`:""}</p>`; }).join("");
@@ -1332,7 +1495,7 @@ function renderAvaliacao(){
   document.getElementById("avCorte").addEventListener("change", renderAvaliacao);
   aplicarAba();
 }
-// modelo por período e por turma, só nos alunos do teste; grupo com poucas evasões não recebe AUC
+// modelo por período e por turma, só nos alunos do teste, grupo com poucas evasões não recebe AUC
 function painelAvaliacaoGrupos(g){
   if(!g?.disponivel) return `<div class="panel" data-aba="grupo"><h3>Modelo por período e por turma</h3><p class="vazio">${esc(g?.motivo || "Indisponível.")}</p></div>`;
   const linha = x => `<tr><td class="quebra">${esc(x.grupo)}</td><td>${x.alunos}</td><td>${x.evasoes}</td><td>${pct(x.taxa)}</td><td>${pct(x.chance_media)}</td>
@@ -1463,7 +1626,7 @@ function graficoHistograma(faixas, nome, medida, W=520){
   const grade = [0,.5,1].map(f=>`<line class="${f?"grade":"eixo"}" x1="${m.l}" x2="${W-m.r}" y1="${y(maior*f)}" y2="${y(maior*f)}"/><text x="${m.l-6}" y="${y(maior*f)+4}" text-anchor="end">${inteiro(Math.round(maior*f))}</text>`).join("");
   const barras = faixas.map((f,i)=>{
     const bx = m.l+i*largura+1, bw = largura-2, by = y(f.n), h = H-m.b-by, r = Math.min(4,h,bw/2);
-    return (f.n ? `<path fill="var(--serie-1)" d="M${bx} ${H-m.b}V${by+r}Q${bx} ${by} ${bx+r} ${by}H${bx+bw-r}Q${bx+bw} ${by} ${bx+bw} ${by+r}V${H-m.b}Z"/>` : "")
+    return (f.n ? `<path class="barra" style="--i:${i}" fill="var(--serie-1)" d="M${bx} ${H-m.b}V${by+r}Q${bx} ${by} ${bx+r} ${by}H${bx+bw-r}Q${bx+bw} ${by} ${bx+bw} ${by+r}V${H-m.b}Z"/>` : "")
       + `<rect class="alvo" x="${m.l+i*largura}" y="${m.t}" width="${largura}" height="${H-m.t-m.b}" data-dica="${nome} de ${f.de} a ${f.ate}\n${inteiro(f.n)} registros (${pct(total?f.n/total:0)})"/>`;
   }).join("");
   const eixoX = [0,25,50,75,100].map(v=>`<text x="${x(v)}" y="${H-m.b+16}" text-anchor="middle">${v}</text>`).join("");
@@ -1478,11 +1641,11 @@ function graficoBoxplot(linhas, rotulo){
   const caixas = linhas.map((l,i)=>{
     const c = m.t+i*passo+passo/2, nome = rotulo(l.grupo), curto = nome.length>34 ? nome.slice(0,33)+"…" : nome;
     return `<text x="${m.l-10}" y="${c+4}" text-anchor="end"><title>${esc(nome)}</title>${esc(curto)}</text>
-      <line x1="${x(l.bigode_inf)}" x2="${x(l.bigode_sup)}" y1="${c}" y2="${c}" stroke="var(--text-muted)" stroke-width="1.5"/>
+      <g class="caixa" style="--i:${i}"><line x1="${x(l.bigode_inf)}" x2="${x(l.bigode_sup)}" y1="${c}" y2="${c}" stroke="var(--text-muted)" stroke-width="1.5"/>
       <line x1="${x(l.bigode_inf)}" x2="${x(l.bigode_inf)}" y1="${c-5}" y2="${c+5}" stroke="var(--text-muted)" stroke-width="1.5"/>
       <line x1="${x(l.bigode_sup)}" x2="${x(l.bigode_sup)}" y1="${c-5}" y2="${c+5}" stroke="var(--text-muted)" stroke-width="1.5"/>
       <rect x="${x(l.q1)}" y="${c-8}" width="${Math.max(1,x(l.q3)-x(l.q1))}" height="16" rx="3" fill="var(--serie-1)" fill-opacity=".28" stroke="var(--serie-1)" stroke-width="1.5"/>
-      <line x1="${x(l.mediana)}" x2="${x(l.mediana)}" y1="${c-8}" y2="${c+8}" stroke="var(--text-strong)" stroke-width="2.5"/>
+      <line x1="${x(l.mediana)}" x2="${x(l.mediana)}" y1="${c-8}" y2="${c+8}" stroke="var(--text-strong)" stroke-width="2.5"/></g>
       <rect class="alvo" x="0" y="${c-passo/2}" width="${W}" height="${passo}" data-dica="${esc(nome)}\nMediana ${num(l.mediana)} · quartis ${num(l.q1)} a ${num(l.q3)}\nBigodes ${num(l.bigode_inf)} a ${num(l.bigode_sup)} · ${inteiro(l.atipicos)} atípicos\n${inteiro(l.n)} registros"/>`;
   }).join("");
   return `<svg class="est-grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Boxplot por grupo, com ${linhas.length} grupos">${eixos}${caixas}</svg>`;
@@ -1500,9 +1663,9 @@ function graficoLinha(pontos, H=250, W=620){
     const linha = fechados.map(o=>`${x(o.i)},${y(o.p[c])}`).join(" ");
     const ponte = fechados.length && abertos.length ? `<line x1="${x(fechados.at(-1).i)}" y1="${y(fechados.at(-1).p[c])}" x2="${x(abertos[0].i)}" y2="${y(abertos[0].p[c])}" stroke="${cor}" stroke-width="2" stroke-dasharray="4 4"/>` : "";
     const ultimo = validos.at(-1);
-    return `<polyline points="${linha}" fill="none" stroke="${cor}" stroke-width="2"/>${ponte}
+    return `<polyline class="traco" pathLength="1" points="${linha}" fill="none" stroke="${cor}" stroke-width="2"/><g class="ponto">${ponte}
       ${validos.map(o=>`<circle cx="${x(o.i)}" cy="${y(o.p[c])}" r="4" fill="${o.p.parcial?"var(--surface-panel)":cor}" stroke="${o.p.parcial?cor:"var(--surface-panel)"}" stroke-width="2"/>`).join("")}
-      ${ultimo ? `<text class="forte" x="${x(ultimo.i)+9}" y="${y(ultimo.p[c])+4}">${nome} ${num(ultimo.p[c])}</text>` : ""}`;
+      ${ultimo ? `<text class="forte" x="${x(ultimo.i)+9}" y="${y(ultimo.p[c])+4}">${nome} ${num(ultimo.p[c])}</text>` : ""}</g>`;
   }).join("");
   const faixa = (W-m.l-m.r)/Math.max(1,pontos.length-1);
   const alvos = pontos.map((p,i)=>`<rect class="alvo" x="${x(i)-faixa/2}" y="${m.t}" width="${faixa}" height="${H-m.t-m.b}" data-dica="${esc(p.semestre)}${p.parcial?" (em curso, nota parcial)":""}\nNota ${num(p.nota)} · Frequência ${num(p.frequencia)}%"/>`).join("");
@@ -1540,7 +1703,7 @@ function renderBoxplot(){
 function renderEstatistica(filtros){
   const d = estDados, el = document.getElementById("estConteudo");
   if(!d.descritiva.nota && !d.descritiva.frequencia){
-    el.innerHTML = `<div class="panel"><p class="vazio">Nenhum registro encontrado para esta combinação de filtros.</p></div>`; return;
+    el.innerHTML = `<div class="panel"><p class="vazio">Nenhum dado para esta combinação de filtros. Recortes com menos de ${d.grupo_minimo} alunos também ficam ocultos, para que os números não identifiquem ninguém.</p></div>`; return;
   }
   const antes = {r:document.getElementById("estRecorte")?.value, v:document.getElementById("estBoxVar")?.value, g:document.getElementById("estBoxGrupo")?.value};
   const ev = d.evolucao;
@@ -1548,7 +1711,7 @@ function renderEstatistica(filtros){
     <div class="panel" data-aba="resumo">
       <div class="est-cabeca"><h3>Medidas descritivas</h3>${linkCsv("descritiva", filtros)}</div>
       ${tabelaDescritiva(d.descritiva)}
-      <p class="note">Cada registro é uma matrícula em uma disciplina; na disciplina em curso vale a nota parcial. Atípicos ficam a mais de 1,5 intervalo interquartil dos quartis. A moda em 100 vem do limite da escala: notas e frequências não passam de 100.</p>
+      <p class="note">Cada registro é uma matrícula em uma disciplina; na disciplina em curso vale a nota parcial. Atípicos ficam a mais de 1,5 intervalo interquartil dos quartis. A moda em 100 vem do limite da escala: notas e frequências não passam de 100. Grupos com menos de ${d.grupo_minimo} alunos ficam de fora de todas as tabelas e gráficos, para que os números não identifiquem ninguém.</p>
     </div>
     <div class="panel" data-aba="resumo">
       <div class="est-cabeca"><h3>Distribuições</h3>${linkCsv("distribuicao", filtros)}</div>
@@ -1577,7 +1740,7 @@ function renderEstatistica(filtros){
     <div class="panel" data-aba="evolucao">
       <div class="est-cabeca"><h3>Evolução ao longo dos semestres</h3>${linkCsv("evolucao", filtros)}</div>
       ${ev.pontos.length>1 ? graficoLinha(ev.pontos, 270, larguraEst()) : `<p class="vazio">Este filtro tem só um semestre: não há evolução para mostrar.</p>`}
-      <p class="note">Tendência por semestre concluído (inclinação da regressão linear): nota ${textoTendencia(ev.tendencia.nota)} pontos e frequência ${textoTendencia(ev.tendencia.frequencia)} pontos percentuais. Sem filtro, cada semestre reúne turmas de ingresso diferentes; filtre por período para acompanhar um mesmo grupo de alunos.</p>
+      <p class="note">Tendência por semestre concluído (inclinação da regressão linear): nota ${textoTendencia(ev.tendencia.nota)} pontos e frequência ${textoTendencia(ev.tendencia.frequencia)} pontos percentuais. O filtro de período mostra quem estava naquele período em cada semestre: dá para ver se o 3º período de hoje vai melhor que o de anos anteriores.</p>
     </div>`;
   if(antes.r){ document.getElementById("estRecorte").value = antes.r; document.getElementById("estBoxVar").value = antes.v; document.getElementById("estBoxGrupo").value = antes.g; }
   renderBoxplot(); renderAprovacao(); aplicarAba();
@@ -1585,7 +1748,7 @@ function renderEstatistica(filtros){
   document.getElementById("estRecorte").addEventListener("change", renderAprovacao);
 }
 
-// fatores e comparação entre grupos: visão da instituição, só secretaria; não dependem dos filtros acima
+// fatores e comparação entre grupos: visão da instituição, só secretaria, não dependem dos filtros acima
 async function carregarEvasao(){
   const el = document.getElementById("estEvasao");
   el.innerHTML = `<div class="panel"><p class="vazio">Calculando fatores de evasão…</p></div>`;
@@ -1636,7 +1799,7 @@ let descritivaPedido = 0;
 async function renderDescritivaPainel(){
   const el = document.getElementById("statDescritiva"), periodo = document.getElementById("painelTurma").value, pedido = ++descritivaPedido;
   try{
-    const d = await api("/api/estatisticas/descritiva" + (periodo ? `?periodo=${periodo}` : ""));
+    const d = await api("/api/estatisticas/descritiva?ativos=1" + (periodo ? `&periodo_atual=${periodo}` : ""));
     if(pedido!==descritivaPedido) return;
     const cartao = (lbl, valor, sub) => `<div class="stat-card"><div class="lbl">${lbl}</div><div class="num">${valor}</div><div class="sub">${sub}</div></div>`;
     const n = d.nota, f = d.frequencia;

@@ -1,4 +1,4 @@
-"""Relatórios: /api/relatorios/curso, /turma?turma=ID e /aluno?matricula=X. ?formato=csv baixa o CSV; sem ele,
+"""Relatórios: /api/relatorios/curso, /turma?turma=ID e /aluno?matricula=X. ?formato=csv baixa o CSV, sem ele,
 devolve JSON, que a tela mostra e imprime em PDF (pelo próprio navegador)."""
 from flask import Blueprint, Response, abort, jsonify, request, session
 
@@ -20,7 +20,7 @@ def gerar(tipo):
         if not turma.isascii() or not turma.isdigit() or len(turma) > 9:
             abort(400, "informe a turma (número)")
         rel, nome = relatorio.turma(int(turma), session), f"turma_{turma}"
-    elif tipo == "aluno":  # o aluno pede o próprio; aluno_visivel barra os outros
+    elif tipo == "aluno":  # o aluno pede o próprio, aluno_visivel barra os outros
         matricula = request.args.get("matricula", "")
         rel, nome = relatorio.aluno(aluno_visivel(matricula), session), f"aluno_{matricula}"
     else:

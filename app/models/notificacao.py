@@ -1,7 +1,7 @@
-"""Aviso de alto risco para a coordenação pelo Telegram (bot gratuito; o WhatsApp exige conta comercial paga).
+"""Aviso de alto risco para a coordenação pelo Telegram (bot gratuito, o WhatsApp exige conta comercial paga).
 
-Liga com TELEGRAM_TOKEN e TELEGRAM_CHAT_ID no .env; sem eles, nada é enviado. A mensagem leva só matrícula e
-período, sem nome (o Telegram é um serviço de fora). O mesmo aluno não é avisado de novo em 24 h; a falha no
+Liga com TELEGRAM_TOKEN e TELEGRAM_CHAT_ID no .env, sem eles, nada é enviado. A mensagem leva só matrícula e
+período, sem nome (o Telegram é um serviço de fora). O mesmo aluno não é avisado de novo em 24 h, a falha no
 envio só vai para o log e nunca derruba a predição.
 """
 import json
@@ -18,7 +18,7 @@ log = logging.getLogger(__name__)
 PENDENTES = """
 SELECT a.codigo_academico AS matricula, mc.periodo_atual AS periodo, mc.matricula_curso_id AS id
   FROM alunos a JOIN matriculas_curso mc USING (aluno_id)
- WHERE a.codigo_academico = ANY(%s)
+ WHERE a.codigo_cifrado = ANY(cifrar_varios(%s))
    AND NOT EXISTS (SELECT 1 FROM notificacoes n
                     WHERE n.matricula_curso_id = mc.matricula_curso_id
                       AND n.enviado_em > to_char(now() AT TIME ZONE 'UTC' - interval '24 hours',
@@ -44,7 +44,7 @@ def avisar_altos(matriculas):
     """Avisa sobre os alunos em risco alto que não foram avisados nas últimas 24 h. Devolve quantos foram avisados."""
     if not matriculas or not configurada():
         return 0
-    # ponytail: dois envios ao mesmo tempo podem avisar o mesmo aluno duas vezes; trava no banco se isso incomodar
+    # ponytail: dois envios ao mesmo tempo podem avisar o mesmo aluno duas vezes, trava no banco se isso incomodar
     pendentes = consultar(PENDENTES, list(matriculas))
     avisados = 0
     for i in range(0, len(pendentes), POR_MENSAGEM):

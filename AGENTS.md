@@ -10,7 +10,7 @@ Flask + PostgreSQL, tudo no Docker, MVC, front em HTML/CSS/JS puro, LLM local pe
 
 ## Comandos (Windows, na raiz do projeto)
 
-- Sistema inteiro: `docker compose up -d --build` → http://127.0.0.1:5000 (containers `web-espiada` e `banco-espiada`, volume `espiada_dados`, portas só em 127.0.0.1). A 1ª subida importa e treina sozinha (`scripts/iniciar.py`). Mudou o código? Rode de novo com `--build`.
+- Sistema inteiro: `docker compose up -d --build` → https://localhost (containers `web-espiada`, `banco-espiada`, `https-espiada` (Caddy) e `ollama-espiada` (LLM, baixa o modelo sozinho na 1ª subida), volumes `espiada_dados`, `espiada_https` e `espiada_modelos`, portas só em 127.0.0.1; a 5000 da aplicação não fica aberta no computador). A 1ª subida importa e treina sozinha (`scripts/iniciar.py`). Mudou o código? Rode de novo com `--build`.
 - Log: `docker compose logs -f web`
 - Treinar o modelo de risco de novo: `docker compose exec web flask --app app/Espiada.py treinar-modelo`
 - Recálculo em lote: `docker compose exec web flask --app app/Espiada.py recalcular-predicoes` (`--forcar` reanalisa todos)
@@ -25,18 +25,20 @@ docker compose exec web python testes/teste_api.py          # ~1 min
 docker compose exec web python testes/teste_llm.py          # ~1 min
 docker compose exec web python testes/teste_modelo.py       # ~15 s
 docker compose exec web python testes/teste_estatistica.py  # ~20 s
+docker compose exec web python testes/teste_carga.py        # ~1 min: 50 usuários, meta p95 < 2 s (RNF04)
+docker compose exec web python testes/teste_seguranca.py    # ataques comuns e cabeçalhos de segurança
 ```
 
 - Precisam do PostgreSQL no ar; não precisam do Ollama (a LLM é simulada).
 - Cada teste usa um esquema próprio (`teste_banco`, `teste_api`, `teste_llm`, `teste_modelo`, `teste_estatistica`), recriado a cada execução. Nunca rode testes no esquema `public`.
-- Os testes não usam framework: são scripts com `assert`. Rode os cinco depois de mexer em models, controllers ou `schema.sql`.
+- Os testes não usam framework: são scripts com `assert`. Rode todos depois de mexer em models, controllers ou `schema.sql`.
 
 ## Estrutura
 
 - `app/` — o sistema (MVC): `Espiada.py` (entrada), `schema.sql`, `models/` (SQL e regras), `controllers/` (rotas), `views/` (HTML), `static/design/` (tokens, peças `esp-*`, fonte, `tema.js`, `olho.js`, `clique.js`)
 - `design.md` — regras de design. Leia antes de mexer em qualquer tela
 - `scripts/` — `iniciar.py` (entrada do container), `importar.py` (CSV → banco + logins) e `ampliar_dados.py` (gera o dataset de 5000 alunos, semente fixa)
-- `testes/` — os cinco testes
+- `testes/` — os testes
 - `dados/` — CSVs do dataset e `LEIA-ME.md` com o dicionário
 
 `scripts/` e `testes/` acham os models colocando `app/` no `sys.path` no topo do arquivo; mantenha esse padrão.
@@ -48,15 +50,18 @@ docker compose exec web python testes/teste_estatistica.py  # ~20 s
 - `indicadores_risco` e `desfechos_alunos` nunca são variáveis de entrada da predição (vazamento: são a resposta pronta / o gabarito). O gabarito só é lido em `gabarito()` de `app/models/avaliacao.py`, para medir o acerto e servir de resposta no treino (`app/models/treino.py`).
 - Métrica do modelo treinado vem só dos alunos separados para o teste. Uma versão só entra em uso se o ganho de AUC for positivo em todo o IC 95%.
 - Tendência (`app/models/tendencia.py`): o último semestre concluído dos alunos de teste é o gabarito e fica escondido até a comparação. O modelo só prevê se errar menos que repetir o semestre anterior em todo o IC 95%. O treino fica em cache no processo (`functools.cache`): mudou nota ou frequência com o servidor no ar, reinicie.
-- Estatística: professor só agrega registros das próprias turmas; fatores e comparações (usam desfecho e perfil socioeconômico) são só da secretaria. Avaliação por grupo usa só os alunos de teste.
+- Estatística: grupo com menos de `GRUPO_MINIMO` (5) alunos distintos não aparece em nada (LGPD); toda consulta nova de agregado precisa do mesmo corte. Professor só agrega registros das próprias turmas; fatores e comparações (usam desfecho e perfil socioeconômico) são só da secretaria. Avaliação por grupo usa só os alunos de teste.
 - O aluno vê o próprio nível de risco, mas não a porcentagem (`_com_risco` em `app/controllers/alunos.py`), nem pelo comentário: a LLM recebe só o nível, nunca a chance de evasão, e `historico_do_aluno()` esconde os comentários feitos quando ela recebia.
 - A LLM não recebe nome, matrícula, endereço nem outro identificador; o contexto é montado em `entrada_llm()`.
+- Nome e matrícula do aluno ficam cifrados (pgcrypto) em `alunos_cifrados`; a *view* `alunos` decifra com a chave que cada conexão manda (`CHAVE_DADOS`, em `banco.py`). Grave pela view (o trigger cifra). Busca por matrícula: `codigo_cifrado = cifrar(%s)` (usa o índice); `codigo_academico = %s` decifra a tabela toda. Trocar `CHAVE_DADOS` com dados gravados os deixa ilegíveis.
 - Regras duras valem acima do modelo e da LLM: frequência < 75% força "alto"; menos de 8 registros limita a "médio". Com modelo treinado, a LLM só comenta; sem ele, só se afasta 1 nível das regras.
 - Predições nunca são sobrescritas: cada cálculo é uma linha nova em `predicao_ia`.
 - Alteração manual (`predicao.alterar`): linha nova com `origem = 'manual'`, justificativa obrigatória, só secretaria ou professor da turma. Vale até a próxima predição pedida na ficha; o recálculo em lote nunca a substitui; as regras duras continuam acima dela. O aluno não recebe `alterada_por`.
 - Pesos das regras ficam em `pesos_regras` (0 a 5), com cache em `predicao.pesos()` que zera ao salvar. Cortes de nível e regras duras são fixos.
 - Aviso de alto risco (`app/models/notificacao.py`): Telegram só com `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID`; a mensagem leva matrícula e período, nunca o nome; o mesmo aluno não é avisado de novo em 24 h; falha no envio não derruba a predição. `usar_esquema_de_teste()` apaga as variáveis do Telegram: teste nenhum manda mensagem de verdade (simule trocando `notificacao.enviar`).
 - Auditoria e limite (`app/models/auditoria.py`, `app/controllers/auditoria.py`): toda chamada a `/api/` vira uma linha em `auditoria` (menos a consulta do andamento do recálculo); a senha nunca é gravada. Rota que altera algo chama `registrar_mudanca(anterior, novo)` (`controllers/comum.py`) para a auditoria guardar o valor de antes. O limite (10 alterações pela mesma função a cada 3 h, por usuário) é contado nessas linhas: só POST/PUT/PATCH/DELETE que deram certo; login e logout ficam fora. Teste que faz mais de 10 alterações pela mesma função com o mesmo usuário recebe 429.
+- MFA por e-mail (`app/models/mfa.py`): só para quem tem `usuario.email_mfa`; sem ele, login só com senha (os testes dependem disso). A senha certa com MFA responde 202 e a sessão só abre em `POST /api/login/codigo`. O código nunca vai para log de auditoria (`OCULTOS`) nem para o banco em texto (só hash), e códigos errados contam no mesmo bloqueio das senhas. Teste que passa pelo MFA simula o envio trocando `mfa.enviar`.
+- Acesso desativado (`usuario.ativo`): o login recusa (403, só depois da senha certa) e `exige_login` derruba a sessão na próxima chamada. Ninguém desativa a si mesmo. `GET /api/instituicao` é aberta sem login (lista `ABERTAS` em `controllers/auth.py`); não ponha nela nada que não possa ser público.
 - Relatórios (`app/models/relatorio.py`): professor só as próprias turmas e alunos; aluno só o próprio, sem a porcentagem.
 - Mudou o `PROMPT` em `app/models/llm.py`? Incremente `PROMPT_VERSAO`.
 
@@ -75,9 +80,11 @@ docker compose exec web python testes/teste_estatistica.py  # ~20 s
 
 ## Armadilhas conhecidas
 
-- O container `web-espiada` ocupa a porta 5000. Para rodar `app/Espiada.py` direto, pare-o antes (`docker compose stop web`).
-- O app roda em um único processo com várias threads, porque o andamento do recálculo e o bloqueio de login ficam em memória. Não aumente o número de processos sem mover esse estado para o banco.
-- Dentro do Docker, o banco é `banco:5432` e o Ollama do computador é `host.docker.internal:11434`. Fora dele, o banco é `127.0.0.1:5432`.
+- No Docker, `HTTPS=1`: o cookie de sessão é `Secure` e o Waitress confia no `X-Forwarded-For` do proxy (`scripts/iniciar.py`). Os testes usam o cliente do Flask por HTTP e desligam `SESSION_COOKIE_SECURE`; teste novo com `test_client()` precisa da mesma linha.
+- Rodando `app/Espiada.py` direto (sem `HTTPS`), ele atende http://127.0.0.1:5000. Pare o container antes (`docker compose stop web`).
+- Desempenho: as conexões vão com `jit=off` (o JIT do PostgreSQL gastava 2/3 do tempo da lista de alunos). Ficam em memória por processo, porque nota e frequência só mudam pelo importador: as variáveis e as chances do modelo (`modelo_risco`), as medidas da estatística (`estatistica._medidas`), a lista de alunos por escopo (`alunos.listar`, limpa quando chega feedback) e o treino da tendência. `iniciar.esquentar()` calcula o que é comum antes do primeiro usuário. Mudou nota com o servidor no ar? Reinicie. Consulta nova de lista de alunos que dependa de dado que muda no dia a dia precisa limpar `alunos.limpar_cache()`.
+- O app roda em um único processo com várias threads, porque o andamento do recálculo fica em memória (o bloqueio de login e o limite de chamadas já são contados na tabela `auditoria`). Não aumente o número de processos sem mover esse estado para o banco.
+- Dentro do Docker, o banco é `banco:5432` e o Ollama é `ollama:11434` (o do computador, `host.docker.internal:11434`, via `OLLAMA_URL` no `.env`). Fora dele, o banco é `127.0.0.1:5432`.
 - `.dockerignore` é uma lista do que pode entrar na imagem: pasta nova precisa ser liberada nele e copiada no `Dockerfile`.
 - Use `127.0.0.1`, não `localhost`, no endereço do banco: `localhost` tenta IPv6 primeiro e trava 8 s com o Docker.
 - O importador se recusa a importar num banco que já tem alunos (de propósito). Para reimportar, zere o banco.

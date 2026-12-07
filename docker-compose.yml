@@ -1,7 +1,8 @@
-# Espiada completo no Docker: aplicação (web) + PostgreSQL (banco).  Subir ou atualizar:  docker compose up -d --build
-# Abre em http://127.0.0.1:5000. Na primeira subida, o dataset é importado e o modelo é treinado sozinhos.
+# Espiada completo no Docker: aplicação (web), PostgreSQL (banco), proxy HTTPS e a LLM (Ollama).  Subir ou atualizar:  docker compose up -d --build
+# Abre em https://localhost (o container https-espiada cuida do HTTPS). Na primeira subida, o dataset é importado e o modelo é treinado sozinhos.
 # Volta sozinho sempre que o Docker inicia. Zerar o banco (apaga os dados):  docker compose down -v
-# LLM: por padrão usa o Ollama instalado no computador. Para rodar também o Ollama em container, veja o readme.
+# LLM: o Ollama roda no container ollama-espiada e baixa o modelo sozinho na primeira subida. Para usar o Ollama
+# instalado no computador, ponha OLLAMA_URL=http://host.docker.internal:11434 no .env.
 name: espiada  # nome do projeto no Docker: o volume vira espiada_dados (não mistura com outros projetos)
 
 services:
@@ -14,17 +15,38 @@ services:
       banco:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://espiada:espiada@banco:5432/espiada  # dentro do Docker, o endereço do banco é "banco"
+      # dentro do Docker, o endereço do banco é "banco", a senha vem do .env (POSTGRES_PASSWORD)
+      DATABASE_URL: postgresql://espiada:${POSTGRES_PASSWORD:-espiada}@banco:5432/espiada
       SECRET_KEY: ${SECRET_KEY:-}  # sem ela, reiniciar o container desloga todo mundo
-      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      CHAVE_DADOS: ${CHAVE_DADOS:-}  # chave que cifra nome e matrícula dos alunos no banco (vazia: a de desenvolvimento)
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}  # o container da LLM, pela rede interna do Docker
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
       OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-120}
-      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}  # avisos de alto risco; vazio = desligado
+      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}  # avisos de alto risco, vazio = desligado
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      SMTP_HOST: ${SMTP_HOST:-}  # código do login por e-mail (MFA); vazio = o código sai só no log
+      SMTP_PORTA: ${SMTP_PORTA:-587}
+      SMTP_USUARIO: ${SMTP_USUARIO:-}
+      SMTP_SENHA: ${SMTP_SENHA:-}
+      SMTP_REMETENTE: ${SMTP_REMETENTE:-}
+      HTTPS: "1"  # atrás do proxy HTTPS: cookie só por HTTPS e IP do usuário lido do cabeçalho do proxy
     extra_hosts:
       - "host.docker.internal:host-gateway"  # faz esse nome funcionar também no Docker do Linux
+    expose:
+      - "5000"  # só o proxy HTTPS (e os outros containers) alcançam, não fica aberta no computador
+
+  https:
+    image: caddy:2.8
+    container_name: https-espiada
+    restart: unless-stopped
+    depends_on:
+      - web
     ports:
-      - "127.0.0.1:5000:5000"  # só este computador acessa
+      - "127.0.0.1:443:443"  # https://localhost
+      - "127.0.0.1:80:80"    # http:// só redireciona para https://
+    volumes:
+      - ./https/Caddyfile:/etc/caddy/Caddyfile:ro
+      - https:/data  # certificado e autoridade local: sobrevivem quando o container é recriado
 
   banco:
     image: postgres:17
@@ -33,9 +55,11 @@ services:
     environment:
       POSTGRES_DB: espiada
       POSTGRES_USER: espiada
-      POSTGRES_PASSWORD: espiada  # só para desenvolvimento; em uso real, troque e ajuste o DATABASE_URL
+      # vem do .env, sem ela, vale "espiada" (só para desenvolvimento). O PostgreSQL só lê esta senha ao criar o
+      # banco: para trocar num banco que já existe, veja o readme
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-espiada}
     ports:
-      - "127.0.0.1:5432:5432"  # só este computador acessa; sem o 127.0.0.1, qualquer um na mesma rede tentaria
+      - "127.0.0.1:5432:5432"  # só este computador acessa, sem o 127.0.0.1, qualquer um na mesma rede tentaria
     volumes:
       - dados:/var/lib/postgresql/data  # os dados sobrevivem quando o container é recriado
     healthcheck:
@@ -43,15 +67,22 @@ services:
       interval: 5s
       retries: 10
 
-  # Opcional e pesado (imagem de cerca de 3,4 GB comprimidos, mais o modelo). Só sobe com: --profile ollama
+  # LLM local. Pesado: imagem de cerca de 3,4 GB comprimidos, mais uns 2,5 GB do modelo, baixados uma vez só.
+  # Sem placa de vídeo NVIDIA ligada ao Docker, roda no processador (mais lento, mas funciona).
+  # Não abre porta no computador: só a aplicação fala com ele, pela rede interna do Docker.
   ollama:
     image: ollama/ollama:latest
-    profiles: [ollama]
     container_name: ollama-espiada
     restart: unless-stopped
+    environment:
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
+      OLLAMA_KEEP_ALIVE: 30m  # mantém o modelo carregado entre um pedido e outro
+    # sobe o servidor e baixa o modelo se ainda não estiver no volume (na segunda vez, o pull só confere e sai)
+    entrypoint: ["/bin/sh", "-c", "ollama serve & sleep 5 && ollama pull $$OLLAMA_MODEL; wait"]
     volumes:
       - modelos:/root/.ollama  # o modelo baixado sobrevive quando o container é recriado
 
 volumes:
   dados:
   modelos:
+  https:
