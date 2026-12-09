@@ -20,8 +20,8 @@ def limitar():
             and request.endpoint and request.endpoint not in SEM_LIMITE):
         espera = auditoria.espera_minutos(g.login, request.endpoint)
         if espera:
-            abort(429, f"limite de {auditoria.LIMITE_CHAMADAS} chamadas desta função a cada {auditoria.JANELA_H} h; "
-                       f"tente de novo em {espera} min")
+            abort(429, f"limite de {auditoria.LIMITE_CHAMADAS} chamadas desta função a cada {auditoria.JANELA_H} h. "
+                       f"Tente de novo em {espera} min")
 
 
 @bp.after_app_request

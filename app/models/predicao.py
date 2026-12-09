@@ -7,6 +7,7 @@ Sem LLM disponível, a predição fica marcada com origem 'regras'. O funcioname
 """
 import hashlib
 import json
+import re
 
 from models import alunos, llm, modelo_risco, notificacao
 from models.banco import ErroModelo, consultar, transacao
@@ -20,12 +21,15 @@ LLM_PASSO_MAXIMO = 1     # quantos níveis a LLM pode se afastar do nível das r
 FALHAS_SEGUIDAS_MAX = 3  # no recálculo em lote, a LLM falhar tantas vezes seguidas interrompe tudo
 
 # (campo, regra, peso padrão, descrição). O peso em uso vem da tabela pesos_regras (aba Config.), o daqui é o padrão.
+# Padrões revistos em 08/12/2026 nos alunos de treino do modelo: reprovação separa bem (22% de evasão com ela, 4% sem)
+# e subiu para 2; distância quase não separa (14% contra 11%) e foi para 0. Nos alunos de teste, a AUC do nível foi de
+# 0,723 para 0,758. Com esses pesos, 3 pontos só acontece com reclamação, e os cortes (2 e 4) seguem fixos.
 REGRAS = [
     ("freq", lambda v: v < FREQ_CORTE, 2, f"Frequência abaixo de {FREQ_CORTE}%"),
     ("nota", lambda v: v < 60, 2, "Nota média abaixo de 60"),
-    ("reprovacoes", lambda v: v > 0, 1, "Reprovações no histórico"),
+    ("reprovacoes", lambda v: v > 0, 2, "Reprovações no histórico"),
     ("reclamacoes", lambda v: v > 0, 1, "Reclamações no feedback"),
-    ("distancia", lambda v: v > 30, 1, "Mora a mais de 30 km do campus"),
+    ("distancia", lambda v: v > 30, 0, "Mora a mais de 30 km do campus"),
 ]
 
 
@@ -105,8 +109,8 @@ def calcular_risco(aluno):
     atuais = pesos()
     for campo, ruim, padrao, descricao in REGRAS:
         peso = atuais.get(campo, padrao)
-        if aluno[campo] is None:
-            continue  # sem dado, não conta nem a favor nem contra
+        if aluno[campo] is None or not peso:
+            continue  # sem dado, não conta nem a favor nem contra. Peso 0 desliga a regra, que sai da explicação
         negativo = ruim(aluno[campo])
         score += peso * negativo
         fatores.append({"descricao": descricao, "negativo": negativo})
@@ -136,9 +140,30 @@ def _por_semestre(matricula):
              "reprovacoes": s["reprovacoes"]} for sem, s in sorted(semestres.items())]
 
 
+# o que pode identificar alguém num comentário livre vira um marcador antes de ir para a LLM
+_MASCARAS = [
+    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[e-mail]"),
+    (re.compile(r"(?:https?://|www\.)\S+", re.I), "[link]"),
+    (re.compile(r"\b[A-Za-z]{2,5}\d{3,}\b"), "[código]"),                    # matrícula (AES0001) e parecidos
+    (re.compile(r"(?<!\w)\+?\(?\d[\d\s().-]{6,}\d(?!\w)"), None),             # telefone, CPF, RG: 8 ou mais dígitos
+]
+
+
+def mascarar(texto, nome=None):
+    """Tira do texto livre e-mail, link, código de matrícula, números longos e o nome do próprio aluno.
+    ponytail: nomes de outras pessoas passam, pegar todos pediria um reconhecedor de nomes (biblioteca nova)."""
+    for padrao, marcador in _MASCARAS:
+        texto = padrao.sub(lambda m: marcador or ("[número]" if sum(c.isdigit() for c in m.group()) >= 8 else m.group()),
+                           texto)
+    for parte in sorted({nome or "", *(nome or "").split()}, key=len, reverse=True):
+        if len(parte) >= 3:  # "da", "de" ficam
+            texto = re.sub(rf"\b{re.escape(parte)}\b", "[nome]", texto, flags=re.I)
+    return texto
+
+
 def entrada_llm(aluno, base, nivel_modelo=None):
     """Contexto enviado à LLM. Anonimizado: sem nome, matrícula, endereço ou outro identificador, só indicadores,
-    resumo por semestre, comentários do aluno (texto livre, tratado como dado), a pré-análise das regras e, se houver
+    resumo por semestre, comentários do aluno (texto livre, tratado como dado e mascarado), a pré-análise das regras e, se houver
     modelo treinado, o nível que ele definiu. A chance de evasão nunca entra: o aluno lê o comentário e não pode vê-la."""
     contexto = {
         "periodo_atual": aluno["periodo"],
@@ -148,7 +173,7 @@ def entrada_llm(aluno, base, nivel_modelo=None):
             "reclamacoes_no_feedback": aluno["reclamacoes"],
         },
         "por_semestre": _por_semestre(aluno["matricula"]),
-        "feedback": [{"alvo": f["alvo"], "avaliacao": f["avaliacao"], "comentario": (f["comentario"] or "")[:300]}
+        "feedback": [{"alvo": f["alvo"], "avaliacao": f["avaliacao"], "comentario": mascarar(f["comentario"] or "", aluno.get("nome"))[:300]}
                      for f in alunos.comentarios(aluno["matricula"])],
         "pre_analise_regras": {
             "nivel": base["risco"], "pontos": base["score"], "ajustes": base["ajustes"],

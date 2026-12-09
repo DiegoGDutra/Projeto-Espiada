@@ -53,7 +53,10 @@ c = usa(ClienteFalso('{"nivel": "alto", "comentario": " Frequência baixa e qued
 r = llm.avaliar({"periodo_atual": 3})
 assert r == {"nivel": "alto", "comentario": "Frequência baixa e queda de nota.", "modelo": llm.MODELO}, r
 pedido = c.chamadas[0]
-assert pedido["model"] == llm.MODELO == "qwen3:4b" and pedido["think"] is False
+assert pedido["model"] == llm.MODELO and pedido["think"] == llm.PENSAR
+# a gpt-oss não desliga o raciocínio: pede o nível baixo e mais espaço de resposta, as outras desligam
+assert llm.PENSAR == ("low" if llm.MODELO.startswith("gpt-oss") else False)
+assert pedido["options"]["num_predict"] == (1500 if llm.GPT_OSS else 300)
 assert pedido["options"]["temperature"] == 0 and pedido["options"]["seed"] == 42
 assert pedido["keep_alive"] == llm.MANTER_CARREGADO
 assert pedido["format"]["properties"]["nivel"]["enum"] == ["baixo", "medio", "alto"]
@@ -72,7 +75,7 @@ try:
     llm.verificar()
     raise AssertionError("modelo não baixado devia dar 503")
 except ErroModelo as e:
-    assert e.status == 503 and "ollama pull qwen3:4b" in e.mensagem, e.mensagem
+    assert e.status == 503 and f"ollama pull {llm.MODELO}" in e.mensagem, e.mensagem
 usa(ClienteFalso("{}"))
 llm.verificar()  # servidor responde e o modelo existe: não levanta nada
 del llm._cliente  # volta ao cliente de verdade, sem o pacote instalado dá 503 em vez de quebrar o sistema
@@ -95,6 +98,15 @@ assert aluno["nome"] not in texto and "AES0001" not in texto and "nome" not in c
 assert contexto["indicadores"]["registros_academicos"] == aluno["registros"] and contexto["por_semestre"]
 assert contexto["pre_analise_regras"]["nivel"] == base["risco"]
 assert len(contexto["feedback"]) == 1 and len(contexto["feedback"][0]["comentario"]) == 300  # truncado
+# o que identifica alguém no texto livre vira marcador antes de ir para a LLM
+m = predicao.mascarar("Sou Ana Souza, AES0042, ana.souza@mail.com, (62) 99876-5432, CPF 123.456.789-00, "
+                      "veja https://x.com/a. Nota 85 em 2026, sala 12.", "Ana Souza")
+assert m == ("Sou [nome], [código], [e-mail], [número], CPF [número], veja [link] Nota 85 em 2026, sala 12."), m
+comentarios = alunos.comentarios  # simula o comentário sem gravar (o hash abaixo depende do banco)
+alunos.comentarios = lambda m: [{"alvo": "curso", "avaliacao": 2, "comentario": f"Meu e-mail é aluno@x.com e sou {aluno['nome']}"}]
+com_email = json.dumps(predicao.entrada_llm(aluno, base), ensure_ascii=False)
+alunos.comentarios = comentarios
+assert "aluno@x.com" not in com_email and aluno["nome"] not in com_email and "[e-mail]" in com_email, com_email
 
 # ---------- hash: muda com o contexto, o modelo e a versão do prompt ----------
 h = predicao.hash_entrada(contexto)

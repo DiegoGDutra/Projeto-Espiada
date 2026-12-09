@@ -28,8 +28,8 @@ SELECT r.matricula_curso_id AS mid, r.situacao, coalesce(r.nota_final, r.nota_pa
        t.ano_letivo || '.' || t.semestre_letivo AS semestre, t.ano_letivo * 2 + t.semestre_letivo AS ordem
   FROM registros_academicos r JOIN turmas t USING (turma_id) JOIN disciplinas d USING (disciplina_id)
   JOIN matriculas_curso mc USING (matricula_curso_id)"""
-GRUPOS = {"geral": "'geral'", "periodo": "periodo", "disciplina": "disciplina_codigo || ' — ' || disciplina",
-          "semestre": "semestre", "turma": "codigo_turma || ' — ' || disciplina"}
+GRUPOS = {"geral": "'geral'", "periodo": "periodo", "disciplina": "disciplina_codigo || ' · ' || disciplina",
+          "semestre": "semestre", "turma": "codigo_turma || ' · ' || disciplina"}
 VARIAVEIS = {"nota": "nota", "frequencia": "freq"}
 
 
@@ -82,7 +82,7 @@ def opcoes(usuario):
     args = (usuario["docente_id"],) if filtro else ()
     turmas = consultar(f"""
         SELECT t.turma_id AS id, t.codigo_turma AS codigo, t.disciplina_id,
-               d.codigo || ' — ' || d.nome AS disciplina, t.ano_letivo || '.' || t.semestre_letivo AS semestre
+               d.codigo || ' · ' || d.nome AS disciplina, t.ano_letivo || '.' || t.semestre_letivo AS semestre
           FROM turmas t JOIN disciplinas d USING (disciplina_id) {filtro} ORDER BY t.codigo_turma""", *args)
     disciplinas = {t["disciplina_id"]: t["disciplina"] for t in turmas}
     return {"periodos": [l["periodo"] for l in periodos], "semestres": [l["semestre"] for l in semestres],
@@ -412,7 +412,7 @@ def avaliacao_por_grupo():
     por_matricula = {i["aluno"]["matricula"]: i for i in teste}
     por_turma = {}
     for l in consultar("""
-        SELECT a.codigo_academico AS matricula, t.codigo_turma || ' — ' || d.nome AS turma
+        SELECT a.codigo_academico AS matricula, t.codigo_turma || ' · ' || d.nome AS turma
           FROM registros_academicos r JOIN turmas t USING (turma_id) JOIN disciplinas d USING (disciplina_id)
           JOIN matriculas_curso mc USING (matricula_curso_id) JOIN alunos a USING (aluno_id)
          WHERE r.situacao = 'EM_CURSO'"""):

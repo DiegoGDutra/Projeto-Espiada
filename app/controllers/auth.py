@@ -9,8 +9,10 @@ from models.banco import ErroModelo, criar_banco
 
 bp = Blueprint("auth", __name__, cli_group=None)  # cli_group=None: o comando fica "flask criar-usuario"
 
-ABERTAS = {"/api/login", "/api/login/codigo", "/api/instituicao"}  # rotas da API que não pedem login (a Sobre é pública)
+# rotas da API que não pedem login (a Sobre é pública)
+ABERTAS = {"/api/login", "/api/login/codigo", "/api/senha/esqueci", "/api/senha/redefinir", "/api/instituicao"}
 MAX_FALHAS, BLOQUEIO_MIN = 5, 15  # as senhas erradas são contadas na tabela auditoria (valem depois de reiniciar)
+MAX_PEDIDOS = 3  # códigos de troca de senha por e-mail a cada BLOQUEIO_MIN minutos (não vira spam na caixa de ninguém)
 
 
 @bp.before_app_request
@@ -21,7 +23,7 @@ def exige_login():
         abort(401, "faça login")
     if not usuario.ativo(session["login"]):  # desativado pela secretaria: cai na próxima chamada
         session.clear()
-        abort(401, "acesso desativado; procure a secretaria")
+        abort(401, "acesso desativado. Procure a secretaria")
 
 
 @bp.post("/api/login")
@@ -30,13 +32,13 @@ def entrar():
     login = str(dados["login"]).strip().lower()
     # ponytail: a tentativa só entra na auditoria no fim da requisição, várias ao mesmo tempo passam juntas da 5ª
     if auditoria.falhas_de_login(login, BLOQUEIO_MIN) >= MAX_FALHAS:
-        abort(429, f"muitas tentativas erradas; tente de novo em {BLOQUEIO_MIN} minutos")
+        abort(429, f"muitas tentativas erradas. Tente de novo em {BLOQUEIO_MIN} minutos")
     u = usuario.autenticar(login, dados["senha"])
     if not u:
         current_app.logger.warning("login falhou: %s (%s)", login, request.remote_addr)
         abort(401, "usuário ou senha inválidos")
     if not u["ativo"]:
-        abort(403, "acesso desativado; procure a secretaria")
+        abort(403, "acesso desativado. Procure a secretaria")
     session.clear()
     if u["email_mfa"]:  # com e-mail de verificação, a sessão só abre quando o código voltar
         destino = mfa.iniciar(u["login"], u["email_mfa"])
@@ -54,13 +56,53 @@ def conferir_codigo():
     g.login = login  # a auditoria registra a tentativa no login certo (as erradas contam para o bloqueio)
     if auditoria.falhas_de_login(login, BLOQUEIO_MIN) >= MAX_FALHAS:
         session.clear()
-        abort(429, f"muitas tentativas erradas; tente de novo em {BLOQUEIO_MIN} minutos")
+        abort(429, f"muitas tentativas erradas. Tente de novo em {BLOQUEIO_MIN} minutos")
     mfa.conferir(login, ler_json("codigo")["codigo"])
     u = usuario.buscar(login)
     if not u or not u["ativo"]:
         session.clear()
-        abort(403, "acesso desativado; procure a secretaria")
+        abort(403, "acesso desativado. Procure a secretaria")
     return _abrir_sessao(u)
+
+
+@bp.post("/api/senha/esqueci")
+def esqueci_senha():
+    """Esqueci minha senha, 1ª etapa: {"login": "e-mail"}. Manda um código para o e-mail vinculado à conta
+    (email_mfa). Conta sem e-mail vinculado recebe 400 pedindo para vincular um (isso revela que a conta existe).
+    Login que não existe ou desativado recebe a mesma resposta de quem recebeu o código."""
+    login = str(ler_json("login")["login"]).strip().lower()[:254]
+    session.clear()
+    g.login = login  # a auditoria registra o pedido no login pedido (é ela que conta o limite de pedidos)
+    if auditoria.chamadas_recentes(login, "auth.esqueci_senha", BLOQUEIO_MIN) >= MAX_PEDIDOS:
+        abort(429, f"muitos pedidos de código para este e-mail. Tente de novo em {BLOQUEIO_MIN} minutos")
+    u = usuario.buscar(login)
+    # ponytail: com login de verdade a resposta demora o envio do e-mail; o tempo ainda pode contar quem tem conta
+    if u and u["ativo"]:
+        if not u["email_mfa"]:
+            abort(400, "esta conta não tem e-mail vinculado. Peça à secretaria para vincular um e-mail à sua conta "
+                       "e tente de novo")
+        mfa.iniciar(login, u["email_mfa"], "senha")
+    session["senha_login"] = login
+    return jsonify(ok=True)
+
+
+@bp.post("/api/senha/redefinir")
+def redefinir_senha():
+    """Esqueci minha senha, 2ª etapa: {"codigo": "123456", "senha": "nova"}. Não abre a sessão: depois, login normal."""
+    login = session.get("senha_login")
+    if not login:
+        abort(401, "peça primeiro o código pelo seu e-mail")
+    g.login = login  # códigos errados contam no mesmo bloqueio das senhas erradas
+    if auditoria.falhas_de_login(login, BLOQUEIO_MIN) >= MAX_FALHAS:
+        session.clear()
+        abort(429, f"muitas tentativas erradas. Tente de novo em {BLOQUEIO_MIN} minutos")
+    dados = ler_json("codigo", "senha")
+    usuario.validar_senha(dados["senha"])  # senha fraca não gasta o código
+    mfa.conferir(login, dados["codigo"], "senha")
+    usuario.trocar_senha(login, dados["senha"])
+    session.clear()
+    current_app.logger.info("senha trocada pelo e-mail: %s", login)
+    return jsonify(ok=True)
 
 
 def _abrir_sessao(u):

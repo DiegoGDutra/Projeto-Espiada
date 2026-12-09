@@ -169,9 +169,7 @@ assert len(a["comparacoes"]) == 10 and all(c["ic"][0] <= c["diferenca"] <= c["ic
 # ---------- avaliação por grupo: só alunos do teste ----------
 assert chama("/api/estatisticas/avaliacao")["disponivel"] is False  # ainda sem modelo
 r = treino.treinar()
-assert not r["aprovado"]  # com estes dados o ganho sobre as regras não é garantido (ver teste_modelo)
-with banco.transacao() as con:  # para medir por grupo, a versão entra em uso à força, só neste esquema de teste
-    con.execute("UPDATE modelo_risco SET aprovado = TRUE WHERE modelo_id = %s", (r["id"],))
+assert r["aprovado"]  # com estes dados o ganho sobre as regras fica acima de zero em todo o IC 95% (ver teste_modelo)
 g = chama("/api/estatisticas/avaliacao")
 assert g["disponivel"] and g["alunos_teste"] == 804 and sum(p["alunos"] for p in g["por_periodo"]) == 804
 assert sum(p["evasoes"] for p in g["por_periodo"]) == r["metricas"]["teste"]["evasoes"]

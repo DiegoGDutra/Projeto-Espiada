@@ -6,11 +6,12 @@ A documentação para pessoas fica no `readme.md`; aqui ficam só comandos, regr
 ## O projeto
 
 Sistema web de monitoramento e predição de risco de evasão acadêmica (projeto de faculdade, Grupo 05).
-Flask + PostgreSQL, tudo no Docker, MVC, front em HTML/CSS/JS puro, LLM local pelo Ollama. Dados 100% sintéticos (5000 alunos).
+Flask + PostgreSQL, tudo no Docker, MVC, front em HTML/CSS/JS puro, LLM local pelo Ollama (`qwen3:4b`). Opcional em nuvem: `OLLAMA_MODEL=gpt-oss:20b-cloud` no `.env` (Ollama Cloud, pago por token, precisa de `ollama signin` no container). Com ela, o contexto sai da máquina: mantenha `entrada_llm()` e `mascarar()` em dia. Dados 100% sintéticos (5000 alunos).
 
 ## Comandos (Windows, na raiz do projeto)
 
 - Sistema inteiro: `docker compose up -d --build` → https://localhost (containers `web-espiada`, `banco-espiada`, `https-espiada` (Caddy) e `ollama-espiada` (LLM, baixa o modelo sozinho na 1ª subida), volumes `espiada_dados`, `espiada_https` e `espiada_modelos`, portas só em 127.0.0.1; a 5000 da aplicação não fica aberta no computador). A 1ª subida importa e treina sozinha (`scripts/iniciar.py`). Mudou o código? Rode de novo com `--build`.
+- Logins padrão (criados pelo importador): `secretaria@simpa.test`, `professor@simpa.test` e `aluno@simpa.test`, todos com a senha `1234`. Ela não passa na regra de senha forte, que vale só para senhas novas.
 - Log: `docker compose logs -f web`
 - Treinar o modelo de risco de novo: `docker compose exec web flask --app app/Espiada.py treinar-modelo`
 - Recálculo em lote: `docker compose exec web flask --app app/Espiada.py recalcular-predicoes` (`--forcar` reanalisa todos)
@@ -52,18 +53,19 @@ docker compose exec web python testes/teste_seguranca.py    # ataques comuns e c
 - Tendência (`app/models/tendencia.py`): o último semestre concluído dos alunos de teste é o gabarito e fica escondido até a comparação. O modelo só prevê se errar menos que repetir o semestre anterior em todo o IC 95%. O treino fica em cache no processo (`functools.cache`): mudou nota ou frequência com o servidor no ar, reinicie.
 - Estatística: grupo com menos de `GRUPO_MINIMO` (5) alunos distintos não aparece em nada (LGPD); toda consulta nova de agregado precisa do mesmo corte. Professor só agrega registros das próprias turmas; fatores e comparações (usam desfecho e perfil socioeconômico) são só da secretaria. Avaliação por grupo usa só os alunos de teste.
 - O aluno vê o próprio nível de risco, mas não a porcentagem (`_com_risco` em `app/controllers/alunos.py`), nem pelo comentário: a LLM recebe só o nível, nunca a chance de evasão, e `historico_do_aluno()` esconde os comentários feitos quando ela recebia.
-- A LLM não recebe nome, matrícula, endereço nem outro identificador; o contexto é montado em `entrada_llm()`.
+- A LLM não recebe nome, matrícula, endereço nem outro identificador; o contexto é montado em `entrada_llm()`. O comentário livre do feedback passa por `mascarar()` antes (e-mail, link, código de matrícula, números com 8+ dígitos e o nome do próprio aluno viram marcadores). Texto livre novo que for para a LLM passa pela mesma função.
 - Nome e matrícula do aluno ficam cifrados (pgcrypto) em `alunos_cifrados`; a *view* `alunos` decifra com a chave que cada conexão manda (`CHAVE_DADOS`, em `banco.py`). Grave pela view (o trigger cifra). Busca por matrícula: `codigo_cifrado = cifrar(%s)` (usa o índice); `codigo_academico = %s` decifra a tabela toda. Trocar `CHAVE_DADOS` com dados gravados os deixa ilegíveis.
 - Regras duras valem acima do modelo e da LLM: frequência < 75% força "alto"; menos de 8 registros limita a "médio". Com modelo treinado, a LLM só comenta; sem ele, só se afasta 1 nível das regras.
 - Predições nunca são sobrescritas: cada cálculo é uma linha nova em `predicao_ia`.
 - Alteração manual (`predicao.alterar`): linha nova com `origem = 'manual'`, justificativa obrigatória, só secretaria ou professor da turma. Vale até a próxima predição pedida na ficha; o recálculo em lote nunca a substitui; as regras duras continuam acima dela. O aluno não recebe `alterada_por`.
-- Pesos das regras ficam em `pesos_regras` (0 a 5), com cache em `predicao.pesos()` que zera ao salvar. Cortes de nível e regras duras são fixos.
+- Pesos das regras ficam em `pesos_regras` (0 a 5), com cache em `predicao.pesos()` que zera ao salvar. Cortes de nível e regras duras são fixos. Peso 0 desliga a regra e a tira de `fatores` (explicação e contexto da LLM). Os padrões (reprovação 2, distância 0) foram revistos em 08/12/2026: mudar um padrão pede também o `UPDATE` do `schema.sql` só nas linhas com `alterado_por IS NULL`.
 - Aviso de alto risco (`app/models/notificacao.py`): Telegram só com `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID`; a mensagem leva matrícula e período, nunca o nome; o mesmo aluno não é avisado de novo em 24 h; falha no envio não derruba a predição. `usar_esquema_de_teste()` apaga as variáveis do Telegram: teste nenhum manda mensagem de verdade (simule trocando `notificacao.enviar`).
 - Auditoria e limite (`app/models/auditoria.py`, `app/controllers/auditoria.py`): toda chamada a `/api/` vira uma linha em `auditoria` (menos a consulta do andamento do recálculo); a senha nunca é gravada. Rota que altera algo chama `registrar_mudanca(anterior, novo)` (`controllers/comum.py`) para a auditoria guardar o valor de antes. O limite (10 alterações pela mesma função a cada 3 h, por usuário) é contado nessas linhas: só POST/PUT/PATCH/DELETE que deram certo; login e logout ficam fora. Teste que faz mais de 10 alterações pela mesma função com o mesmo usuário recebe 429.
-- MFA por e-mail (`app/models/mfa.py`): só para quem tem `usuario.email_mfa`; sem ele, login só com senha (os testes dependem disso). A senha certa com MFA responde 202 e a sessão só abre em `POST /api/login/codigo`. O código nunca vai para log de auditoria (`OCULTOS`) nem para o banco em texto (só hash), e códigos errados contam no mesmo bloqueio das senhas. Teste que passa pelo MFA simula o envio trocando `mfa.enviar`.
-- Acesso desativado (`usuario.ativo`): o login recusa (403, só depois da senha certa) e `exige_login` derruba a sessão na próxima chamada. Ninguém desativa a si mesmo. `GET /api/instituicao` é aberta sem login (lista `ABERTAS` em `controllers/auth.py`); não ponha nela nada que não possa ser público.
+- MFA por e-mail (`app/models/mfa.py`): só para quem tem `usuario.email_mfa`; sem ele, login só com senha (os testes dependem disso). A senha certa com MFA responde 202 e a sessão só abre em `POST /api/login/codigo`. O código nunca vai para log de auditoria (`OCULTOS`) nem para o banco em texto (só hash), e códigos errados contam no mesmo bloqueio das senhas. Teste que passa pelo MFA simula o envio trocando `mfa.enviar(destino, codigo, finalidade)`.
+- Esqueci minha senha (`POST /api/senha/esqueci` e `/api/senha/redefinir`, em `controllers/auth.py`): usa o mesmo `mfa.py` com `finalidade="senha"` (tabela `codigo_senha`). O código vai só para `email_mfa`; conta ativa sem ele recebe 400 pedindo para vincular um e-mail (decisão do grupo: revela que a conta existe). Login inexistente ou desativado recebe a mesma resposta de quem recebeu o código, e os erros do código são os mesmos. No máximo 3 pedidos por e-mail a cada 15 min, códigos errados contam no bloqueio do login, e trocar a senha não abre a sessão.
+- Acesso desativado (`usuario.ativo`): o login recusa (403, só depois da senha certa) e `exige_login` derruba a sessão na próxima chamada. Ninguém desativa a si mesmo. `GET /api/instituicao`, o login e a troca de senha por e-mail são abertos sem login (lista `ABERTAS` em `controllers/auth.py`); não ponha nela nada que não possa ser público.
 - Relatórios (`app/models/relatorio.py`): professor só as próprias turmas e alunos; aluno só o próprio, sem a porcentagem.
-- Mudou o `PROMPT` em `app/models/llm.py`? Incremente `PROMPT_VERSAO`.
+- Mudou o `PROMPT` em `app/models/llm.py`? Incremente `PROMPT_VERSAO`. O comentário da LLM passa por `_limpar()` antes de gravar (sem ponto e vírgula, travessão nem seta).
 
 ## Convenções de código
 
@@ -75,6 +77,7 @@ docker compose exec web python testes/teste_seguranca.py    # ataques comuns e c
 - `criado_em` é TEXT `AAAA-MM-DD HH:MM:SS` em UTC; a tela depende desse formato.
 - Erro de regra de negócio vira `ErroModelo(status, mensagem)`; o app traduz para `{"erro": ...}`.
 - Prefira o mais simples: sem dependência nova para o que poucas linhas resolvem; front sem framework (gráficos em SVG/CSS à mão).
+- Texto que as pessoas leem (telas, mensagens de erro, `readme.md`, `roadmap.md`, `design.md`, `LEIA-ME.md`, `sobre.html`) vai sem ponto e vírgula, travessão e setas. Valor que falta é "n/d". Não escreva que falta validar ou testar com dados reais: o projeto usa só dados sintéticos (pode explicar como funcionaria com dados reais).
 - Telas: siga o `design.md`. Nada de cor, raio ou fonte solta no CSS; use os tokens de `app/static/design/tokens/`. Áreas e sub-abas saem da lista `AREAS` da `interface.html`.
 - Toda tabela nova ou coluna nova vai em `app/schema.sql` com `IF NOT EXISTS` (o schema roda a cada subida do app).
 

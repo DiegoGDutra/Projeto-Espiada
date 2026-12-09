@@ -45,7 +45,7 @@ def curso(usuario):
             "colunas": [("matricula", "Matrícula"), ("nome", "Nome"), ("periodo", "Período"),
                         ("situacao", "Situação"), ("nota", "Nota média"), ("freq", "Frequência (%)"),
                         ("reprovacoes", "Reprovações"), ("risco", "Risco"), ("chance", "Chance de evasão (%)")],
-            "linhas": linhas}
+            "linhas": _para_leitura(linhas)}
 
 
 def turma(turma_id, usuario):
@@ -79,7 +79,27 @@ def turma(turma_id, usuario):
                         ("nota_n2", "N2"), ("nota_projeto", "Projeto"), ("nota", "Nota"),
                         ("frequencia", "Frequência (%)"), ("situacao", "Situação"), ("risco", "Risco"),
                         ("chance", "Chance de evasão (%)")],
-            "linhas": registros}
+            "linhas": _para_leitura(registros)}
+
+
+AVALIACOES = ("nota_n1", "nota_n2", "nota_projeto")
+# códigos do banco viram palavras (os mesmos rótulos da ficha do aluno)
+SITUACOES = {"APROVADO": "Aprovado", "EM_CURSO": "Em curso", "REPROVADO_NOTA": "Reprovado por nota",
+             "REPROVADO_FREQUENCIA": "Reprovado por frequência", "ATIVO": "Ativo", "FORMADO": "Formado"}
+
+
+def _situacao(codigo):
+    return SITUACOES.get(codigo) or (codigo or "").replace("_", " ").capitalize() or None
+
+
+def _para_leitura(linhas):
+    """Situação em palavras e prova ou projeto sem nota como "Não realizado" (na tela, no PDF e no CSV)."""
+    for linha in linhas:
+        linha["situacao"] = _situacao(linha.get("situacao"))
+        for campo in AVALIACOES:
+            if campo in linha and linha[campo] is None:
+                linha[campo] = "Não realizado"
+    return linhas
 
 
 def aluno(resumo, usuario):
@@ -92,12 +112,12 @@ def aluno(resumo, usuario):
     nivel = f"{ROTULO[risco['risco']]}" + ("" if _pct(risco) is None else f" ({_pct(risco)}%)")
     return {"titulo": f"Relatório de desempenho: {resumo['nome']}",
             "resumo": [("Matrícula", resumo["matricula"]), ("Curso", resumo["curso"]), ("Período", resumo["periodo"]),
-                       ("Situação", resumo["situacao"]), ("Nota média", resumo["nota"]),
+                       ("Situação", _situacao(resumo["situacao"])), ("Nota média", resumo["nota"]),
                        ("Frequência média (%)", resumo["freq"]), ("Reprovações", resumo["reprovacoes"]),
                        ("Risco de evasão", ROTULO[risco["risco"]] if usuario["perfil"] == "aluno" else nivel),
                        _gerado()],
             "colunas": [("semestre", "Semestre"), ("disciplina", "Disciplina"), ("tentativa", "Tentativa"),
                         ("nota_n1", "N1"), ("nota_n2", "N2"), ("nota_projeto", "Projeto"), ("nota", "Nota"),
                         ("frequencia_percentual", "Frequência (%)"), ("situacao", "Situação")],
-            "linhas": disciplinas}
+            "linhas": _para_leitura(disciplinas)}
 

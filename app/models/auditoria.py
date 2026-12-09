@@ -46,12 +46,21 @@ def espera_minutos(login, funcao):
     return max(r["espera"], 1) if r["n"] >= LIMITE_CHAMADAS else 0
 
 
+def chamadas_recentes(login, funcao, minutos):
+    """Quantas vezes o login chamou a função nos últimos minutos (pedidos de código de troca de senha)."""
+    return consultar("""
+        SELECT count(*) AS n FROM auditoria
+         WHERE login = %s AND funcao = %s
+           AND criado_em > to_char(now() AT TIME ZONE 'UTC' - make_interval(mins => %s), 'YYYY-MM-DD HH24:MI:SS')""",
+                     login, funcao, minutos)[0]["n"]
+
+
 def falhas_de_login(login, minutos):
     """Senhas e códigos de verificação errados do login nos últimos minutos, contados desde o último login certo
     (status 200; a senha certa de quem ainda precisa do código responde 202 e não zera a conta)."""
     return consultar("""
         SELECT count(*) AS n FROM auditoria
-         WHERE login = %s AND funcao IN ('auth.entrar', 'auth.conferir_codigo') AND status = 401
+         WHERE login = %s AND funcao IN ('auth.entrar', 'auth.conferir_codigo', 'auth.redefinir_senha') AND status = 401
            AND criado_em > to_char(now() AT TIME ZONE 'UTC' - make_interval(mins => %s), 'YYYY-MM-DD HH24:MI:SS')
            AND auditoria_id > coalesce((SELECT max(auditoria_id) FROM auditoria
                                          WHERE login = %s AND funcao IN ('auth.entrar', 'auth.conferir_codigo')

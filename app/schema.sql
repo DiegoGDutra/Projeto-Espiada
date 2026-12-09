@@ -320,8 +320,11 @@ CREATE TABLE IF NOT EXISTS pesos_regras (
   alterado_em  TEXT  -- UTC, AAAA-MM-DD HH:MM:SS
 );
 INSERT INTO pesos_regras (regra, peso)
-VALUES ('freq', 2), ('nota', 2), ('reprovacoes', 1), ('reclamacoes', 1), ('distancia', 1)
+VALUES ('freq', 2), ('nota', 2), ('reprovacoes', 2), ('reclamacoes', 1), ('distancia', 0)
 ON CONFLICT (regra) DO NOTHING;
+-- padrões revistos em 08/12/2026 (ver REGRAS em app/models/predicao.py): muda só o peso que ninguém alterou na tela
+UPDATE pesos_regras SET peso = 2 WHERE regra = 'reprovacoes' AND peso = 1 AND alterado_por IS NULL;
+UPDATE pesos_regras SET peso = 0 WHERE regra = 'distancia' AND peso = 1 AND alterado_por IS NULL;
 
 -- Avisos de alto risco enviados à coordenação (Telegram). Serve para não repetir o mesmo aluno em 24 h.
 CREATE TABLE IF NOT EXISTS notificacoes (
@@ -361,6 +364,13 @@ ALTER TABLE usuario ADD COLUMN IF NOT EXISTS ativo BOOLEAN NOT NULL DEFAULT TRUE
 -- mandado para ele. Sem e-mail (NULL), entra só com a senha. Do código fica só o hash.
 ALTER TABLE usuario ADD COLUMN IF NOT EXISTS email_mfa TEXT;
 CREATE TABLE IF NOT EXISTS codigo_mfa (
+  login       TEXT PRIMARY KEY REFERENCES usuario(login) ON DELETE CASCADE,
+  codigo_hash TEXT NOT NULL,
+  expira_em   TEXT NOT NULL,                    -- UTC, AAAA-MM-DD HH:MM:SS
+  tentativas  INTEGER NOT NULL DEFAULT 0
+);
+-- "Esqueci minha senha": código mandado para o e-mail de verificação (ou o próprio login), mesmo formato do de cima.
+CREATE TABLE IF NOT EXISTS codigo_senha (
   login       TEXT PRIMARY KEY REFERENCES usuario(login) ON DELETE CASCADE,
   codigo_hash TEXT NOT NULL,
   expira_em   TEXT NOT NULL,                    -- UTC, AAAA-MM-DD HH:MM:SS

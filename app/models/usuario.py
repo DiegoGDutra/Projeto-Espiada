@@ -22,6 +22,19 @@ def autenticar(login, senha):
     return u if u and check_password_hash(u["senha_hash"], str(senha)) else None
 
 
+def validar_senha(senha):
+    if not SENHA_FORTE.fullmatch(str(senha)):
+        raise ErroModelo(400, "senha precisa de 8+ caracteres com maiúscula, minúscula, número e caractere especial")
+
+
+def trocar_senha(login, senha):
+    """Grava a senha nova (já conferido quem pede: código do e-mail). Códigos de login pendentes deixam de valer."""
+    validar_senha(senha)
+    with transacao() as con:
+        con.execute("UPDATE usuario SET senha_hash = %s WHERE login = %s", (generate_password_hash(str(senha)), login))
+        con.execute("DELETE FROM codigo_mfa WHERE login = %s", (login,))
+
+
 def validar_email_mfa(email):
     """E-mail de verificação (MFA) normalizado; vazio vira None (login só com a senha)."""
     email = str(email or "").strip().lower()
@@ -37,8 +50,7 @@ def criar(login, perfil, nome, senha, vinculo=None, email_mfa=None):
     if not EMAIL.fullmatch(login):
         raise ErroModelo(400, "login deve ser um e-mail")
     email_mfa = validar_email_mfa(email_mfa)
-    if not SENHA_FORTE.fullmatch(str(senha)):
-        raise ErroModelo(400, "senha precisa de 8+ caracteres com maiúscula, minúscula, número e caractere especial")
+    validar_senha(senha)
     aluno_id = docente_id = None
     if perfil == "aluno":
         achado = consultar("SELECT aluno_id FROM alunos WHERE codigo_cifrado = cifrar(%s)", str(vinculo))

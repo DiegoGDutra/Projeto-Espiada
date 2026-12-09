@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Espiada — Painel de Monitoramento</title>
+<title>Espiada · Painel de Monitoramento</title>
 <link rel="stylesheet" href="/static/design/styles.css">
 <script src="/static/design/tema.js"></script>
 <script src="/static/design/clique.js" defer></script>
@@ -58,6 +58,9 @@ h3,h4,b,strong,th{font-weight:var(--weight-medium);}
 .section.active{display:block;animation:esp-fade var(--dur-base) var(--ease-out);}
 /* esmaecer ao trocar de tela ou de conteúdo: área, sub-aba, painel desenhado de novo, resultado e ficha */
 @keyframes surgir{from{opacity:0;transform:translateY(6px)}}
+/* troca de tela: o conteúdo inteiro esmaece de novo a cada rota, mesmo entre sub-abas da mesma seção */
+@keyframes trocar-tela{from{opacity:0}}
+main.trocando{animation:trocar-tela var(--dur-slow) var(--ease-out);}
 .section.active [data-aba]:not([hidden]),.panel,.predict-result.show,#modalFicha>*,#turmaAlunos>*{animation:surgir var(--dur-slow) var(--ease-out) both;}
 
 /* Painéis (cinza, sem borda) e cartões (brancos, com borda) */
@@ -68,7 +71,15 @@ h3,h4,b,strong,th{font-weight:var(--weight-medium);}
 .two-col>*{min-width:0;}
 .stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;margin-bottom:16px;}
 .stat-card{background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:var(--radius-card);padding:14px 16px;min-width:0;}
-.stat-card .lbl{font-size:13px;color:var(--text-muted);}
+.stat-card .lbl{font-size:13px;color:var(--text-muted);display:flex;justify-content:space-between;align-items:center;gap:8px;}
+.est-acoes .pilulas{margin-bottom:0;}
+/* escolha do gráfico em pílulas: trilho afundado, a escolhida na cor da ação principal */
+.pilulas{display:flex;gap:4px;padding:4px;margin-bottom:16px;background:var(--surface-sunken);border-radius:var(--radius-pill);overflow-x:auto;width:max-content;max-width:100%;}
+.pilulas button{border:0;background:transparent;color:var(--text-muted);font:var(--weight-medium) 13px/1 var(--font-sans);padding:8px 14px;border-radius:var(--radius-pill);cursor:pointer;white-space:nowrap;transition:background var(--dur-fast),color var(--dur-fast);}
+.pilulas button:hover{color:var(--text-strong);background:var(--surface-hover);}
+.pilulas button[aria-pressed="true"]{background:var(--action-primary);color:var(--action-primary-text);}
+.pilulas button:focus-visible{outline:none;box-shadow:var(--shadow-focus);}
+
 .stat-card .num{font:var(--type-stat);font-variant-numeric:tabular-nums;letter-spacing:var(--tracking-snug);color:var(--text-strong);margin-top:8px;}
 .stat-card.high .num{color:var(--risk-high-text);}
 .stat-card.med .num{color:var(--risk-medium-text);}
@@ -134,13 +145,6 @@ tbody tr:last-child td{border-bottom:none;}
 .ficha thead th,.est-tabela thead th{padding:12px;}
 .est-tabela td,.est-tabela th{white-space:nowrap;}
 .est-tabela td.quebra{white-space:normal;min-width:130px;}
-.matriz{width:auto;font-size:13px;}
-.matriz th,.matriz td{padding:10px 14px;border:1px solid var(--border-subtle);text-align:center;}
-.matriz tbody th{font-size:12px;font-weight:var(--weight-regular);color:var(--text-muted);text-align:left;}
-.matriz td b{display:block;font-size:18px;color:var(--text-strong);}
-.matriz td small{color:var(--text-body);font-size:12px;}
-.matriz td.certo{background:var(--risk-low-soft);}
-.matriz td.errado{background:var(--risk-high-soft);}
 .detail-row,.hist-row,.factor{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border-default);font-size:13px;}
 .detail-row:last-child,.hist-row:last-child,.factor:last-child{border-bottom:none;}
 .table-wrap+.detail-row{margin-top:8px;}
@@ -186,16 +190,33 @@ tbody tr:last-child td{border-bottom:none;}
 .bar-track.pilha .bar-fill{border-radius:0;}
 .legenda{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:var(--text-muted);margin-top:4px;}
 .legenda i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px;}
-.rosca-wrap{display:flex;align-items:center;gap:28px;flex-wrap:wrap;}
-.rosca{width:160px;height:160px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;}
-.rosca .miolo{width:108px;height:108px;border-radius:50%;background:var(--surface-panel);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:12px;color:var(--text-muted);}
-.rosca .miolo b{font-size:24px;line-height:1.1;color:var(--text-strong);}
-.rosca-wrap .legenda{flex-direction:column;font-size:13px;}
+/* rosca e rede ocupam o painel todo e ficam no meio, na altura do painel ao lado */
+.panel:has(> #grafico > .rosca-wrap, > #grafico > .rede, > #grafico > .est-grafico){display:flex;flex-direction:column;}
+#grafico:has(> .rosca-wrap, > .rede, > .est-grafico){flex:1;display:flex;flex-direction:column;justify-content:center;}
+.cmp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px;}
+.cmp-card{border:1px solid var(--border-subtle);border-radius:var(--radius-md);padding:16px;}
+.cmp-card h4{margin:0 0 2px;}
+.cmp-linha{margin-top:14px;padding-top:12px;border-top:1px solid var(--border-subtle);}
+.cmp-topo{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px;color:var(--text-strong);}
+.cmp-medias{display:flex;gap:16px;font-size:13px;color:var(--text-muted);margin:6px 0 2px;}
+.cmp-medias b{color:var(--text-strong);}
+.cmp-eixo{width:100%;max-width:340px;display:block;margin:2px auto 0;font-family:var(--font-sans);}
+.cmp-eixo text{font-size:10px;fill:var(--text-muted);}
+.cmp-frase{font-size:13px;color:var(--text-body);margin:4px 0 2px;}
+.como-decide{margin:4px 0 0 20px;display:grid;gap:10px;font-size:14px;line-height:1.55;color:var(--text-body);}
+.como-decide b{color:var(--text-strong);font-weight:var(--weight-semibold);}
+.rosca-wrap{display:flex;align-items:center;justify-content:center;gap:40px;flex-wrap:wrap;padding:16px 0;}
+.rosca{width:240px;height:240px;border-radius:50%;display:grid;place-items:center;flex-shrink:0;}
+.rosca .miolo{width:164px;height:164px;border-radius:50%;background:var(--surface-panel);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:14px;color:var(--text-muted);}
+.rosca .miolo b{font-size:36px;line-height:1.1;color:var(--text-strong);}
+.rosca-wrap .legenda{flex-direction:column;gap:10px;font-size:15px;}
 .rosca-wrap .legenda b{color:var(--text-strong);}
-.rede{width:100%;max-width:520px;display:block;margin:0 auto;font-family:var(--font-sans);}
+.rede{width:100%;max-width:640px;display:block;margin:0 auto;font-family:var(--font-sans);}
 .rede .grade{fill:none;stroke:var(--border-default);}
-.rede .area{fill:var(--risk-high);fill-opacity:.15;stroke:var(--risk-high);stroke-width:2;}
-.rede circle{fill:var(--risk-high);}
+.rede .area{fill-opacity:.15;stroke-width:2;}
+.rede .alto{fill:var(--risk-high);stroke:var(--risk-high);}
+.rede .medio{fill:var(--risk-medium);stroke:var(--risk-medium);}
+.rede circle{stroke:none;}
 .rede circle.alvo{fill:transparent;cursor:pointer;}
 .rede text{font-size:11px;fill:var(--text-muted);}
 .rede text.escolhida{font-weight:var(--weight-semibold);fill:var(--text-strong);}
@@ -203,12 +224,6 @@ tbody tr:last-child td{border-bottom:none;}
 .dica,#dicaEst{background:var(--surface-inverse);color:var(--text-inverse);font-size:12px;line-height:1.45;padding:6px 10px;border-radius:var(--radius-sm);pointer-events:none;}
 .dica{position:absolute;transform:translate(-50%,-100%);white-space:nowrap;}
 #dicaEst{position:fixed;z-index:var(--z-tooltip);transform:translate(-50%,calc(-100% - 8px));max-width:280px;white-space:pre-line;}
-.roc{width:100%;max-width:300px;display:block;margin:0 auto;font-family:var(--font-sans);}
-.roc .eixo{stroke:var(--border-strong);}
-.roc .acaso{stroke:var(--text-muted);stroke-dasharray:4 4;}
-.roc polyline{fill:none;stroke:var(--action-accent);stroke-width:2.5;}
-.roc circle{fill:var(--action-accent);}
-.roc text{font-size:10.5px;fill:var(--text-muted);}
 .est-cabeca{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;}
 .est-cabeca h3{margin-bottom:0;}
 .est-acoes{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
@@ -272,6 +287,7 @@ tbody tr:last-child td{border-bottom:none;}
 }
 @media (min-width:1024px){ #veu.do-menu{display:none;} }
 @media (max-width:767px){
+  .pilulas button{min-height:44px;}
   .esp-topbar{height:calc(56px + env(safe-area-inset-top,0px));}
   .esp-topbar .esp-iconbtn{width:44px;height:44px;}
   .usuario-texto{display:none;}
@@ -383,8 +399,8 @@ tbody tr:last-child td{border-bottom:none;}
         <label>Avaliação
           <select name="avaliacao_curso" required>
             <option value="">Escolha de 1 a 5</option>
-            <option value="5">5 — Muito bom</option><option value="4">4 — Bom</option><option value="3">3 — Regular</option>
-            <option value="2">2 — Ruim</option><option value="1">1 — Muito ruim</option>
+            <option value="5">5: Muito bom</option><option value="4">4: Bom</option><option value="3">3: Regular</option>
+            <option value="2">2: Ruim</option><option value="1">1: Muito ruim</option>
           </select>
         </label>
         <label class="largo">Comentário (opcional)<textarea name="comentarios" rows="3" maxlength="500"></textarea></label>
@@ -400,20 +416,20 @@ tbody tr:last-child td{border-bottom:none;}
 
   <!-- PAINEL -->
   <section class="section active" id="sec-painel">
-    <div class="filters">
-      <select id="painelTurma" aria-label="Período"><option value="">Todos os períodos</option></select>
-      <select id="painelGrafico" aria-label="Tipo de gráfico">
-        <option value="alto">Barras — % de alto risco por período</option>
-        <option value="empilhado">Barras empilhadas — alto, médio e baixo por período</option>
-        <option value="rosca">Rosca — distribuição de risco</option>
-        <option value="rede">Rede — alunos com risco por período</option>
-      </select>
-    </div>
+    <div class="filters"><select id="painelTurma" aria-label="Período"><option value="">Todos os períodos</option></select></div>
     <div class="stat-grid" id="statGrid"></div>
     <div class="stat-grid" id="statDescritiva"></div>
     <div class="two-col">
       <div class="panel">
         <h3 id="graficoTitulo">Distribuição de risco por período</h3>
+        <div class="pilulas" role="group" aria-label="Tipo de gráfico" id="painelGrafico">
+          <button type="button" data-tipo="alto" aria-pressed="true" title="Barras: % de alto risco por período">% alto</button>
+          <button type="button" data-tipo="empilhado" aria-pressed="false" title="Barras empilhadas: alto, médio e baixo por período">Empilhado</button>
+          <button type="button" data-tipo="rosca" aria-pressed="false" title="Rosca: distribuição de risco">Rosca</button>
+          <button type="button" data-tipo="rede" aria-pressed="false" title="Rede: risco alto e médio por período">Rede</button>
+          <button type="button" data-tipo="hist-freq" aria-pressed="false" title="Histograma: frequência dos alunos">Frequência</button>
+          <button type="button" data-tipo="hist-nota" aria-pressed="false" title="Histograma: nota média dos alunos">Nota</button>
+        </div>
         <div id="grafico"></div>
       </div>
       <div class="panel">
@@ -458,7 +474,7 @@ tbody tr:last-child td{border-bottom:none;}
       <p class="erro-msg" id="predictErro"></p>
       <div class="predict-result" id="predictResult">
         <div class="gauge-row">
-          <span class="gauge-badge" id="gaugeBadge">—</span>
+          <span class="gauge-badge" id="gaugeBadge">n/d</span>
           <span id="gaugeText"></span>
         </div>
         <div id="factorsList"></div>
@@ -533,7 +549,7 @@ tbody tr:last-child td{border-bottom:none;}
     </div>
     <form class="panel" id="pesosForm" data-aba="predicoes">
       <h3>Pesos das regras de risco</h3>
-      <p class="vazio" style="margin-bottom:12px">Cada sinal de alerta soma o seu peso (0 a 5; 0 desliga a regra). Com 4 pontos ou mais o risco é alto, com 2 ou 3 é médio. As regras duras (frequência abaixo de 75% e histórico mínimo) não mudam. Enquanto houver modelo treinado em uso, o risco mostrado vem dele; os pesos valem para o cálculo por regras (fatores, reserva sem modelo, pré-análise da LLM e comparação na área Modelo). A mudança vale para as próximas predições; use o recálculo acima para aplicar a todos.</p>
+      <p class="vazio" style="margin-bottom:12px">Cada sinal de alerta soma o seu peso (de 0 a 5, e 0 desliga a regra). Com 4 pontos ou mais o risco é alto, com 2 ou 3 é médio. As regras duras (frequência abaixo de 75% e histórico mínimo) não mudam. Enquanto houver modelo treinado em uso, o risco mostrado vem dele. Os pesos valem para o cálculo por regras (fatores, reserva sem modelo, pré-análise da LLM e comparação na área Modelo). A mudança vale para as próximas predições. Use o recálculo acima para aplicar a todos.</p>
       <div class="form-grid" id="pesosCampos"><p class="vazio">Carregando…</p></div>
       <div class="rel-acoes"><button class="esp-btn esp-btn--primary">Salvar pesos</button><button class="esp-btn esp-btn--secondary" type="button" id="pesosPadrao">Voltar ao padrão</button></div>
       <p class="msg" role="status" id="pesosMsg"></p>
@@ -591,7 +607,7 @@ tbody tr:last-child td{border-bottom:none;}
     </form>
     <div class="panel" data-aba="auditoria">
       <h3>Registro de uso</h3>
-      <p class="vazio" style="margin-bottom:12px">Cada chamada ao sistema fica gravada: quem, o quê, quando e o resultado, inclusive login errado e acesso negado. Nas alterações, aparece o valor de antes e o de depois. A senha nunca é gravada. Cada usuário faz no máximo 10 alterações pela mesma função a cada 3 h; depois disso o sistema recusa (limite). Aparecem os 200 registros mais recentes.</p>
+      <p class="vazio" style="margin-bottom:12px">Cada chamada ao sistema fica gravada: quem, o quê, quando e o resultado, inclusive login errado e acesso negado. Nas alterações, aparece o valor de antes e o de depois. A senha nunca é gravada. Cada usuário faz no máximo 10 alterações pela mesma função a cada 3 h. Depois disso o sistema recusa (limite). Aparecem os 200 registros mais recentes.</p>
       <div class="predict-box">
         <input type="search" id="audLogin" placeholder="Filtrar por e-mail…" aria-label="Filtrar por e-mail">
         <label class="vazio"><input type="checkbox" id="audAlteracoes"> Só alterações</label>
@@ -610,8 +626,8 @@ tbody tr:last-child td{border-bottom:none;}
 
 </main>
 <footer class="app-footer">
-  <p>&copy; 2026 Espiada — SIMPA. Projeto acadêmico.</p>
-  <p><a href="https://www.stj.jus.br/sites/portalp/Leis-e-normas/lei-geral-de-protecao-de-dados-pessoais-lgpd" target="_blank" rel="noopener">LGPD — Lei nº 13.709/2018</a>.</p>
+  <p>&copy; 2026 Espiada (SIMPA). Projeto acadêmico.</p>
+  <p><a href="https://www.stj.jus.br/sites/portalp/Leis-e-normas/lei-geral-de-protecao-de-dados-pessoais-lgpd" target="_blank" rel="noopener">LGPD, Lei nº 13.709/2018</a>.</p>
   <p><a href="sobre.html#sobre">Sobre</a> · <a href="sobre.html#equipe">Equipe</a> · <a href="sobre.html#termos">Termos de Uso</a> · <a href="sobre.html#privacidade">Privacidade (LGPD)</a> · <a href="sobre.html#cookies">Cookies</a> · <a href="sobre.html#contato">Contato</a></p>
 </footer>
 </div>
@@ -637,7 +653,7 @@ const AREAS = [
     {id:"feedback", nome:"Feedback", icone:"message-square", titulo:"Feedback", sub:"Conte como está o curso e a instituição"}]},
   {id:"inicio", nome:"Início", icone:"house", abas:[
     {id:"painel", secao:"painel", nome:"Painel", icone:"layout-dashboard", titulo:"Painel geral", sub:"Visão consolidada do risco de evasão acadêmica"},
-    {id:"monitoramento", secao:"monitoramento", nome:"Monitoramento", icone:"activity", titulo:"Monitoramento", sub:"Indicadores por aluno — frequência, notas e reprovações"},
+    {id:"monitoramento", secao:"monitoramento", nome:"Monitoramento", icone:"activity", titulo:"Monitoramento", sub:"Indicadores por aluno: frequência, notas e reprovações"},
     {id:"predicoes", secao:"predicoes", nome:"Predições", icone:"target", titulo:"Predições", sub:"Classificação de risco gerada a partir dos indicadores monitorados"}]},
   {id:"estatistica", nome:"Estatística", icone:"chart-column", secao:"estatistica", abas:[
     {id:"resumo", nome:"Resumo", icone:"list", titulo:"Resumo", sub:"Medidas e distribuição de notas e frequência"},
@@ -646,11 +662,8 @@ const AREAS = [
     {id:"fatores", perfis:["secretaria"], nome:"Fatores de evasão", icone:"flag", titulo:"Fatores de evasão", sub:"O que anda junto com a evasão"},
     {id:"grupos", perfis:["secretaria"], nome:"Grupos", icone:"layers", titulo:"Comparação entre grupos", sub:"Diferenças de nota e frequência entre grupos de alunos"}]},
   {id:"modelo", nome:"Modelo", icone:"brain-circuit", perfis:["secretaria"], secao:"avaliacao", abas:[
-    {id:"resultado", nome:"Resultado", icone:"circle-check", titulo:"Resultado do modelo", sub:"Quanto o risco previsto acerta, comparado com quem de fato evadiu"},
-    {id:"acerto", nome:"Acerto", icone:"chart-line", titulo:"Acerto das regras", sub:"Evasão por nível, curva ROC e matriz de confusão"},
-    {id:"grupo", nome:"Por grupo", icone:"users", titulo:"Modelo por grupo", sub:"O acerto em cada período e turma"},
-    {id:"tendencia", nome:"Tendência", icone:"trending-up", titulo:"Tendência", sub:"Previsão de nota e frequência, e quanto ela acerta"},
-    {id:"llm", nome:"LLM x regras", icone:"bot", titulo:"LLM x regras", sub:"As duas formas de prever, nos mesmos alunos"}]},
+    {id:"como", nome:"Como decide", icone:"list", titulo:"Como o modelo decide", sub:"O passo a passo do cálculo do risco de evasão"},
+    {id:"tendencia", nome:"Tendência", icone:"trending-up", titulo:"Tendência", sub:"Previsão de nota e frequência, e quanto ela acerta"}]},
   {id:"academico", nome:"Acadêmico", icone:"graduation-cap", abas:[
     {id:"turmas", secao:"turmas", nome:"Turmas", icone:"layers", titulo:"Turmas e cursos", sub:"Organização por curso e turma"},
     {id:"relatorios", secao:"relatorios", nome:"Relatórios", icone:"file-text", titulo:"Relatórios", sub:"Exportação de dados para coordenação"}]},
@@ -666,7 +679,9 @@ async function api(url, opcoes={}){
   if(opcoes.json){ opcoes = {...opcoes, method:opcoes.method||"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(opcoes.json)}; }
   const r = await fetch(url, opcoes);
   if(r.status===401){ location.href = "/"; throw new Error("sessão expirada"); }
-  const corpo = await r.json();
+  // resposta sem JSON (servidor reiniciando, proxy fora): mensagem legível em vez do erro do navegador
+  const corpo = await r.json().catch(()=>null);
+  if(!corpo) throw new Error("o servidor não respondeu. Tente de novo em alguns segundos");
   if(!r.ok) throw new Error(corpo.erro);
   return corpo;
 }
@@ -698,9 +713,9 @@ async function carregarUsuarios(){
   const params = new URLSearchParams({busca: document.getElementById("usuBusca").value.trim(), perfil: document.getElementById("usuPerfil").value});
   try{
     const r = await api("/api/usuarios?" + params);
-    document.getElementById("usuTotal").textContent = `${r.total.toLocaleString("pt-BR")} usuário${r.total===1?"":"s"}` + (r.total > r.linhas.length ? ` · mostrando os ${r.linhas.length} primeiros; refine a busca` : "");
+    document.getElementById("usuTotal").textContent = `${r.total.toLocaleString("pt-BR")} usuário${r.total===1?"":"s"}` + (r.total > r.linhas.length ? ` · mostrando os ${r.linhas.length} primeiros, refine a busca` : "");
     el.innerHTML = r.linhas.map(u=>`<tr><td>${esc(u.nome)}</td><td data-l="E-mail">${esc(u.login)}</td><td data-l="Perfil">${PERFIL[u.perfil]}</td>
-      <td data-l="Vínculo">${u.matricula ? esc(u.matricula) : u.docente_id ? `docente nº ${u.docente_id}` : "—"}</td>
+      <td data-l="Vínculo">${u.matricula ? esc(u.matricula) : u.docente_id ? `docente nº ${u.docente_id}` : "n/d"}</td>
       <td data-l="Verificação"><button type="button" class="abrir" data-mfa="${esc(u.login)}" data-email="${esc(u.email_mfa||"")}"
         aria-label="${u.email_mfa ? "Trocar ou tirar" : "Cadastrar"} o e-mail de verificação de ${esc(u.login)}">${u.email_mfa ? esc(u.email_mfa) : "Desligada · cadastrar"}</button></td>
       <td data-l="Acesso"><span class="badge ${u.ativo ? "neutro" : "alto"}">${u.ativo ? "Ativo" : "Desativado"}</span></td>
@@ -756,7 +771,7 @@ document.getElementById("instForm").addEventListener("submit", async e=>{
 let minhaMatricula = null;
 const feedbacksHtml = (lista, vazio) => lista.length ? lista.map(f=>`
   <div class="hist-row"><span>${quando(f.criado_em)} · ${f.alvo==="curso"?"Curso":"Instituição"}</span>
-    <span class="badge ${f.avaliacao_curso<=2?"alto":"neutro"}">${f.avaliacao_curso ?? "—"}/5</span></div>
+    <span class="badge ${f.avaliacao_curso<=2?"alto":"neutro"}">${f.avaliacao_curso==null ? "n/d" : f.avaliacao_curso+"/5"}</span></div>
   ${f.comentarios ? `<div class="vazio hist-com">${esc(f.comentarios)}</div>` : ""}`).join("")
   : `<p class="vazio">${vazio}</p>`;
 async function mostrarFeedbacks(){
@@ -795,7 +810,7 @@ recalcBtn.addEventListener("click", async ()=>{
 // relatórios: a API devolve título, resumo, colunas e linhas, a tela mostra, o CSV vem pronto da API e o PDF sai
 // da impressão do navegador numa janela só com o relatório
 const relUrl = (tipo, params) => `/api/relatorios/${tipo}?` + new URLSearchParams(params);
-const relCelula = v => typeof v==="number" ? String(v).replace(".", ",") : esc(v ?? "—");
+const relCelula = v => typeof v==="number" ? String(v).replace(".", ",") : esc(v ?? "n/d");
 const relatorioHtml = r => `<h3>${esc(r.titulo)}</h3>
   <dl class="rel-resumo">${r.resumo.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd>${relCelula(v)}</dd></div>`).join("")}</dl>
   <div class="table-wrap"><table><thead><tr>${r.colunas.map(([,t])=>`<th>${esc(t)}</th>`).join("")}</tr></thead>
@@ -803,13 +818,13 @@ const relatorioHtml = r => `<h3>${esc(r.titulo)}</h3>
     || `<tr><td colspan="${r.colunas.length}" class="vazio">Nenhum registro.</td></tr>`}</tbody></table></div>`;
 function imprimirRelatorio(r){
   const w = window.open("", "_blank");
-  if(!w) return alert("O navegador bloqueou a janela de impressão; libere pop-ups para este site.");
+  if(!w) return alert("O navegador bloqueou a janela de impressão. Libere pop-ups para este site.");
   w.document.write(`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${esc(r.titulo)}</title><style>
     body{font:12px system-ui,sans-serif;margin:24px;color:#111} h3{font-size:16px;margin:0 0 12px}
     dl{display:flex;flex-wrap:wrap;gap:6px 24px;margin:0 0 16px} dt{font-size:10px;color:#555} dd{margin:0;font-weight:600}
     table{border-collapse:collapse;width:100%} th,td{border-bottom:1px solid #ddd;padding:4px 6px;text-align:left} th{background:#f2f2f2}
     thead{display:table-header-group} tr{break-inside:avoid}</style></head>
-    <body>${relatorioHtml(r)}<p style="color:#555;font-size:10px;margin-top:16px">Espiada — SIMPA</p></body></html>`);
+    <body>${relatorioHtml(r)}<p style="color:#555;font-size:10px;margin-top:16px">Espiada (SIMPA)</p></body></html>`);
   w.document.close(); w.focus(); w.print();
 }
 async function mostrarRelatorio(el, tipo, params){
@@ -850,14 +865,14 @@ document.getElementById("pesosForm").addEventListener("submit", async e=>{
   const dados = Object.fromEntries([...new FormData(e.target)].map(([k,v])=>[k, Number(v)]));
   try{
     await api("/api/config/pesos",{method:"PUT", json:dados});
-    msg.style.color = "var(--risk-low-text)"; msg.textContent = "Pesos salvos. Valem para as próximas predições; use Recalcular para aplicar a todos.";
+    msg.style.color = "var(--risk-low-text)"; msg.textContent = "Pesos salvos. Valem para as próximas predições. Use Recalcular para aplicar a todos.";
     carregarPesos();
   }catch(err){ msg.style.color = "var(--risk-high-text)"; msg.textContent = err.message; }
 });
 document.getElementById("pesosPadrao").addEventListener("click", ()=>{
   document.querySelectorAll("#pesosCampos input").forEach(i=>{ i.value = i.dataset.padrao; });
   const msg = document.getElementById("pesosMsg");
-  msg.style.color = "var(--text-muted)"; msg.textContent = "Valores padrão preenchidos; clique em Salvar pesos para usar.";
+  msg.style.color = "var(--text-muted)"; msg.textContent = "Valores padrão preenchidos. Clique em Salvar pesos para usar.";
 });
 // avisos de alto risco pelo Telegram: estado e mensagem de teste
 async function carregarNotificacoes(){
@@ -883,10 +898,10 @@ async function carregarAuditoria(){
   const params = new URLSearchParams({login, alteracoes: document.getElementById("audAlteracoes").checked ? "1" : "0"});
   try{
     el.innerHTML = (await api("/api/auditoria?" + params)).map(r=>`<tr><td>${quando(r.criado_em)}</td>
-      <td data-l="Usuário">${esc(r.login ?? "—")}${r.perfil ? ` <span class="vazio">(${esc(r.perfil)})</span>` : ""}</td>
+      <td data-l="Usuário">${esc(r.login ?? "n/d")}${r.perfil ? ` <span class="vazio">(${esc(r.perfil)})</span>` : ""}</td>
       <td data-l="Ação">${esc(r.metodo)} ${esc(r.caminho)}</td>
       <td data-l="Resultado"><span class="badge ${r.status<400 ? "neutro" : "alto"}">${r.status} ${RESULTADO[r.status] ?? (r.status<400 ? "ok" : "erro")}</span></td>
-      <td data-l="Dados" class="vazio">${r.anterior ? `antes: ${esc(r.anterior)}<br>depois: ` : ""}${esc(r.corpo ?? "—")}</td></tr>`).join("")
+      <td data-l="Dados" class="vazio">${r.anterior ? `antes: ${esc(r.anterior)}<br>depois: ` : ""}${esc(r.corpo ?? "n/d")}</td></tr>`).join("")
       || `<tr><td colspan="5" class="vazio">Nenhum registro encontrado.</td></tr>`;
   }catch(err){ el.innerHTML = `<tr><td colspan="5" class="erro-msg">${esc(err.message)}</td></tr>`; }
 }
@@ -933,7 +948,7 @@ async function mostrarAlunosTurma(id){
       <div class="table-wrap em-cartoes"><table class="ficha">
         <thead><tr><th>Aluno</th><th>Matrícula</th><th>Nota</th><th>Frequência</th><th>Situação</th><th>Risco</th></tr></thead>
         <tbody>${linhas.map(l=>`<tr><td>${l.nivel ? `<button type="button" class="abrir" data-matricula="${esc(l.matricula)}">${esc(l.nome)}</button>` : esc(l.nome)}</td>
-          <td data-l="Matrícula">${esc(l.matricula)}</td><td data-l="Nota">${inteiro(l.nota)}</td><td data-l="Frequência">${l.frequencia==null ? "—" : inteiro(l.frequencia)+"%"}</td>
+          <td data-l="Matrícula">${esc(l.matricula)}</td><td data-l="Nota">${inteiro(l.nota)}</td><td data-l="Frequência">${l.frequencia==null ? "n/d" : inteiro(l.frequencia)+"%"}</td>
           <td data-l="Situação">${esc(l.situacao)}</td><td data-l="Risco">${l.nivel ? `<span class="badge ${l.nivel}">${comPct(riskLabel[l.nivel], {probabilidade: l.chance==null ? null : l.chance/100})}</span>` : `<span class="vazio">${esc(l.risco)}</span>`}</td></tr>`).join("")
           || `<tr><td colspan="6" class="vazio">Nenhum aluno nesta turma.</td></tr>`}</tbody></table></div>`;
   }catch(err){ el.innerHTML = `<p class="erro-msg">${esc(err.message)}</p>`; }
@@ -960,7 +975,7 @@ document.getElementById("feedbackForm").addEventListener("submit", async e=>{
 });
 const riskLabel = {alto:"Alto",medio:"Médio",baixo:"Baixo"};
 // nível seguido da chance de evasão do modelo treinado, quando houver (Alto e 42%, por exemplo)
-const comPct = (rotulo, x) => x?.probabilidade==null ? rotulo : `${rotulo} — ${Math.round(x.probabilidade*100)}%`;
+const comPct = (rotulo, x) => x?.probabilidade==null ? rotulo : `${rotulo} (${Math.round(x.probabilidade*100)}%)`;
 const rotuloRisco = n => "Risco " + riskLabel[n].toLowerCase();
 const riskColor = {alto:"var(--risk-high)",medio:"var(--risk-medium)",baixo:"var(--risk-low)"};  // preenchimento, texto usa riskTexto
 const riskTexto = {alto:"var(--risk-high-text)",medio:"var(--risk-medium-text)",baixo:"var(--risk-low-text)"};
@@ -998,8 +1013,10 @@ function abrirRota(){
   document.querySelectorAll(".section").forEach(s=>s.classList.toggle("active", s.id==="sec-"+secao));
   document.getElementById("topbarTitle").textContent = aba.titulo;
   document.getElementById("topbarSub").textContent = aba.sub;
-  document.title = `${aba.titulo} — Espiada`;
+  document.title = `${aba.titulo} · Espiada`;
   aplicarAba(); fecharMenu(); closeModal(); scrollTo(0, 0);
+  const principal = document.querySelector("main");  // reinicia o esmaecer: tira a classe, força o recálculo e põe de novo
+  principal.classList.remove("trocando"); void principal.offsetWidth; principal.classList.add("trocando");
   if(secao==="avaliacao" && (antes!=="modelo" || !avaliacao)) carregarAvaliacao();  // recalcula ao entrar na área: as predições podem ter mudado
   if(secao==="estatistica") abrirEstatistica();
   if(rota==="config/auditoria") carregarAuditoria();
@@ -1017,7 +1034,7 @@ function paginar(chave, lista, idPager, redesenhar){
   const el = document.getElementById(idPager), ultima = Math.max(0, Math.ceil(lista.length/POR_PAGINA)-1);
   const p = pagina[chave] = Math.min(pagina[chave], ultima), ini = p*POR_PAGINA, fim = Math.min(lista.length, ini+POR_PAGINA);
   el.hidden = ultima===0;
-  el.innerHTML = `<span role="status">${ini+1}–${fim} de ${lista.length.toLocaleString("pt-BR")}</span><div>
+  el.innerHTML = `<span role="status">${ini+1} a ${fim} de ${lista.length.toLocaleString("pt-BR")}</span><div>
     <button type="button" class="esp-btn esp-btn--secondary esp-btn--sm" data-passo="-1" ${p===0?"disabled":""}>Anterior</button>
     <button type="button" class="esp-btn esp-btn--secondary esp-btn--sm" data-passo="1" ${p===ultima?"disabled":""}>Próxima</button></div>`;
   el.querySelectorAll("button").forEach(b=>b.addEventListener("click", ()=>{
@@ -1041,22 +1058,51 @@ function contarRisco(lista){
   return counts;
 }
 function renderStats(lista){
-  const counts = contarRisco(lista);
-  document.getElementById("statGrid").innerHTML = `
-    <div class="stat-card"><div class="lbl">Total monitorados</div><div class="num">${lista.length}</div></div>
-    <div class="stat-card high"><div class="lbl">Alto risco</div><div class="num">${counts.alto}</div></div>
-    <div class="stat-card med"><div class="lbl">Médio risco</div><div class="num">${counts.medio}</div></div>
-    <div class="stat-card low"><div class="lbl">Baixo risco</div><div class="num">${counts.baixo}</div></div>`;
+  const counts = contarRisco(lista), total = lista.length;
+  const parte = n => total ? Math.round(n/total*100) + "%" : "n/d";
+  const cartao = (classe, rotulo, n, badge) => `<div class="stat-card ${classe}"><div class="lbl">${rotulo}${badge}</div><div class="num">${inteiro(n)}</div></div>`;
+  document.getElementById("statGrid").innerHTML =
+    cartao("", "Total monitorados", total, "")
+    + cartao("high", "Alto risco", counts.alto, `<span class="badge alto">${parte(counts.alto)}</span>`)
+    + cartao("med", "Médio risco", counts.medio, `<span class="badge medio">${parte(counts.medio)}</span>`)
+    + cartao("low", "Baixo risco", counts.baixo, `<span class="badge baixo">${parte(counts.baixo)}</span>`);
 }
+// pílulas no lugar de um select de gráfico: pilulas(id, rótulo, [[valor, texto]], atual) e valorPilula(id)
+function pilulas(id, rotulo, opcoes, atual){
+  const valor = opcoes.some(([v])=>v===atual) ? atual : opcoes[0][0];
+  return `<div class="pilulas" role="group" aria-label="${rotulo}" id="${id}" data-valor="${valor}">${opcoes.map(([v,t])=>
+    `<button type="button" data-v="${v}" aria-pressed="${v===valor}">${t}</button>`).join("")}</div>`;
+}
+const valorPilula = id => document.getElementById(id)?.dataset.valor;
+document.addEventListener("click", e=>{
+  const b = e.target.closest(".pilulas[data-valor] button[data-v]");
+  if(!b) return;
+  const grupo = b.parentElement;
+  if(grupo.dataset.valor===b.dataset.v) return;
+  grupo.dataset.valor = b.dataset.v;
+  grupo.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", String(x===b)));
+  grupo.dispatchEvent(new Event("change"));
+});
+// tipo de gráfico do Painel: pílulas, a escolhida fica escura
+let tipoGrafico = "alto";
+document.getElementById("painelGrafico").addEventListener("click", e=>{
+  const b = e.target.closest("button[data-tipo]");
+  if(!b) return;
+  tipoGrafico = b.dataset.tipo;
+  document.querySelectorAll("#painelGrafico button").forEach(x=>x.setAttribute("aria-pressed", String(x===b)));
+  renderPainel();
+});
 const legendaRisco = () => `<div class="legenda">${Object.keys(riskLabel).map(r=>
   `<span><i style="background:${riskColor[r]}"></i>${riskLabel[r]}</span>`).join("")}</div>`;
 function renderGrafico(lista){
-  const tipo = document.getElementById("painelGrafico").value;
+  const tipo = tipoGrafico;
   const el = document.getElementById("grafico");
   document.getElementById("graficoTitulo").textContent =
-    tipo==="rosca" ? "Distribuição de risco" : "Distribuição de risco por período";
+    tipo==="rosca" ? "Distribuição de risco" : tipo==="hist-freq" ? "Frequência dos alunos" :
+    tipo==="hist-nota" ? "Nota média dos alunos" : "Distribuição de risco por período";
   if(lista.length===0){ el.innerHTML = `<p style="font-size:13px;color:var(--text-muted)">Nenhum dado disponível ainda.</p>`; return; }
   if(tipo==="rede"){ el.innerHTML = graficoRede(); return; }
+  if(tipo.startsWith("hist-")){ el.innerHTML = histogramaAlunos(lista, tipo==="hist-freq" ? "freq" : "nota"); return; }
   if(tipo==="rosca"){
     const counts = contarRisco(lista);
     let ini = 0;  // cada fatia começa onde a anterior terminou
@@ -1087,13 +1133,15 @@ function renderGrafico(lista){
     return `<div class="bar-row" style="--i:${i}"><span class="name">${t}º período</span>${barra}</div>`;
   }).join("") + (tipo==="empilhado" ? legendaRisco() : "") + avisoHistorico;
 }
-// gráfico em rede (radar): um eixo por período, com quantos alunos estão com risco (alto ou médio).
+// gráfico em rede (radar): um eixo por período, com quantos alunos estão com risco alto e com risco médio.
 // Mostra sempre todos os períodos (comparar é o objetivo), o escolhido no filtro fica destacado.
 function graficoRede(){
   const turmas = [...new Set(alunos.map(a=>a.periodo))].sort((a,b)=>a-b);
   const escolhida = document.getElementById("painelTurma").value;
-  const comRisco = turmas.map(t=>alunos.filter(a=>a.periodo===t && a.risco!=="baixo").length);
-  const max = Math.max(1, ...comRisco);  // o período com mais alunos em risco encosta na borda
+  // uma área por nível (médio embaixo, alto por cima), na mesma escala
+  const contar = nivel => turmas.map(t=>alunos.filter(a=>a.periodo===t && a.risco===nivel).length);
+  const n = {medio: contar("medio"), alto: contar("alto")};
+  const max = Math.max(1, ...n.medio, ...n.alto);  // o maior número de um nível encosta na borda
   const cx=260, cy=150, R=105;
   const ponto = (i,frac) => { const ang = -Math.PI/2 + i*2*Math.PI/turmas.length;
     return [cx+Math.cos(ang)*R*frac, cy+Math.sin(ang)*R*frac]; };
@@ -1105,15 +1153,19 @@ function graficoRede(){
     return `<text x="${x}" y="${y}" text-anchor="${anc}" dominant-baseline="middle"
       class="${String(t)===escolhida?"escolhida":""}">${t}º período</text>`;
   }).join("");
-  const v = comRisco.map(n=>n/max);
-  const area = `<polygon class="area" points="${poligono(v)}"/>`
-    + v.map((f,i)=>`<circle r="3" cx="${ponto(i,f)[0]}" cy="${ponto(i,f)[1]}"/>`).join("")
-    // círculo invisível maior em cada ponto: o de 3px é pequeno demais para acertar com o mouse
-    + v.map((f,i)=>`<circle class="alvo" r="14" cx="${ponto(i,f)[0]}" cy="${ponto(i,f)[1]}"
-        data-dica="${turmas[i]}º período: ${comRisco[i]} alunos com risco"/>`).join("");
-  const resumo = turmas.map((t,i)=>`${t}º período: ${comRisco[i]} alunos com risco`).join("; ");
+  const dica = i => `${turmas[i]}º período: ${n.alto[i]} com risco alto e ${n.medio[i]} com risco médio`;
+  const area = ["medio","alto"].map(nivel=>{
+    const v = n[nivel].map(x=>x/max);
+    return `<polygon class="area ${nivel}" points="${poligono(v)}"/>`
+      + v.map((f,i)=>`<circle class="${nivel}" r="3" cx="${ponto(i,f)[0]}" cy="${ponto(i,f)[1]}"/>`).join("")
+      // círculo invisível maior em cada ponto: o de 3px é pequeno demais para acertar com o mouse
+      + v.map((f,i)=>`<circle class="alvo" r="14" cx="${ponto(i,f)[0]}" cy="${ponto(i,f)[1]}" data-dica="${dica(i)}"/>`).join("");
+  }).join("");
+  const resumo = turmas.map((_,i)=>dica(i)).join(". ");
+  const legenda = `<div class="legenda" style="justify-content:center">${["alto","medio"].map(r=>`<span><i style="background:${riskColor[r]}"></i>${riskLabel[r]}:
+    <b>${n[r].reduce((a,b)=>a+b,0)}</b></span>`).join("")}</div>`;
   return `<svg class="rede" viewBox="0 0 520 300" role="img" aria-label="${resumo}">${grade}${area}${rotulos}</svg>
-    <div class="dica" hidden></div>`;
+    ${legenda}<div class="dica" hidden></div>`;
 }
 // balão do gráfico em rede: aparece ao passar o mouse num ponto
 const grafico = document.getElementById("grafico");
@@ -1141,7 +1193,7 @@ function renderCritical(lista){
   const el = document.getElementById("criticalList");
   el.innerHTML = top.length ? top.map(a=>`
     <div class="mini-row"><div><div class="who">${a.nome}</div><div class="meta">${a.periodo}º período</div></div>
-    <span class="badge alto">${a.probabilidade==null ? `${a.freq??"—"}% freq.` : comPct("Alto", a)}</span></div>`).join("")
+    <span class="badge alto">${a.probabilidade==null ? (a.freq==null ? "sem frequência" : `${a.freq}% freq.`) : comPct("Alto", a)}</span></div>`).join("")
     : `<p style="font-size:13px;color:var(--text-muted)">Nenhum aluno em risco crítico no momento.</p>`;
 }
 function renderTable(){
@@ -1157,8 +1209,8 @@ function renderTable(){
     <tr data-idx="${alunos.indexOf(a)}">
       <td><button type="button" class="abrir">${a.nome}</button></td>
       <td data-l="Período">${a.periodo}º período</td>
-      <td data-l="Frequência">${a.freq??"—"}%</td>
-      <td data-l="Nota média">${a.nota==null?"—":a.nota.toFixed(1)}</td>
+      <td data-l="Frequência">${a.freq==null?"n/d":a.freq+"%"}</td>
+      <td data-l="Nota média">${a.nota==null?"n/d":a.nota.toFixed(1)}</td>
       <td data-l="Reprovações">${a.reprovacoes}</td>
       <td data-l="Risco"><span class="badge ${a.risco}">${comPct(riskLabel[a.risco], a)}</span></td>
     </tr>`).join("") ||`<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:26px">Nenhum aluno encontrado.</td></tr>`;
@@ -1192,9 +1244,10 @@ predictSugestoes.addEventListener("click", e=>{
 });
 // ---------- ficha do aluno: no modal (professor/secretaria) e em "Meu desempenho" (aluno) ----------
 let perfil = null;
-const fmt = v => v==null ? "—" : Number(v).toFixed(1);
+const fmt = v => v==null ? "n/d" : Number(v).toFixed(1);
 const SITUACAO = {APROVADO:["Aprovado","baixo"], EM_CURSO:["Em curso","neutro"],
-  REPROVADO_NOTA:["Reprovado por nota","alto"], REPROVADO_FREQUENCIA:["Reprovado por frequência","alto"]};
+  REPROVADO_NOTA:["Reprovado por nota","alto"], REPROVADO_FREQUENCIA:["Reprovado por frequência","alto"],
+  ATIVO:["Ativo","neutro"], FORMADO:["Formado","neutro"]};
 const quando = t => new Date(t.replace(" ","T")+"Z").toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"});  // banco grava em UTC
 const esc = t => String(t ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 // quem decidiu (modelo, LLM ou regras), o comentário, os ajustes das regras duras e o aviso se a LLM estava fora do ar
@@ -1246,14 +1299,14 @@ async function mostrarFicha(matricula, el, resultado=null){
     const semestres = [...new Set(a.disciplinas.map(d=>d.semestre))].sort().reverse();  // mais recente primeiro
     el.innerHTML = `
       <div class="ficha-head">
-        <div><h3>${a.nome}</h3><div class="meta">${a.matricula} · ${a.curso} · ${a.periodo}º período · ${a.situacao}</div></div>
+        <div><h3>${a.nome}</h3><div class="meta">${a.matricula} · ${a.curso} · ${a.periodo}º período · ${SITUACAO[a.situacao]?.[0] ?? esc(a.situacao)}</div></div>
         <span class="badge ${a.risco}">${comPct(rotuloRisco(a.risco), a)}</span>
       </div>
       <div class="ficha-stats">
-        <div class="stat-card"><div class="lbl">Frequência média</div><div class="num">${a.freq==null?"—":a.freq+"%"}</div></div>
+        <div class="stat-card"><div class="lbl">Frequência média</div><div class="num">${a.freq==null?"n/d":a.freq+"%"}</div></div>
         <div class="stat-card"><div class="lbl">Nota média</div><div class="num">${fmt(a.nota)}</div></div>
         <div class="stat-card"><div class="lbl">Reprovações</div><div class="num">${a.reprovacoes}</div></div>
-        <div class="stat-card"><div class="lbl">Distância do campus</div><div class="num">${a.distancia==null?"—":a.distancia+" km"}</div></div>
+        <div class="stat-card"><div class="lbl">Distância do campus</div><div class="num">${a.distancia==null?"n/d":a.distancia+" km"}</div></div>
       </div>
       ${evolucaoFicha(a.evolucao, el.clientWidth - (parseFloat(getComputedStyle(el).paddingLeft)*2 || 0))}
       ${tendenciaFicha(a.tendencia)}
@@ -1263,7 +1316,7 @@ async function mostrarFicha(matricula, el, resultado=null){
         <form id="fichaAlterar" class="form-grid">
           <label>Novo nível<select name="nivel" required>
             ${["baixo","medio","alto"].map(n=>`<option value="${n}" ${n===a.risco?"selected":""}>${riskLabel[n]}</option>`).join("")}</select></label>
-          <label class="largo">Justificativa (obrigatória; o aluno vê)<textarea name="justificativa" rows="3" maxlength="1000" required></textarea></label>
+          <label class="largo">Justificativa (obrigatória, o aluno vê)<textarea name="justificativa" rows="3" maxlength="1000" required></textarea></label>
           <small class="largo vazio">Vale até alguém gerar uma nova predição; o recálculo em lote não a substitui. Frequência abaixo de 75% e histórico curto continuam limitando o nível.</small>
           <div><button class="esp-btn esp-btn--primary">Salvar alteração</button></div>
         </form></details>` : ""}
@@ -1272,7 +1325,7 @@ async function mostrarFicha(matricula, el, resultado=null){
       ${resultado ? analiseHtml(resultado) : ""}
       <div style="margin-top:8px">${hist.length ? hist.map(h=>`
         <div class="hist-row"><span>${quando(h.criado_em)}</span>
-          <span><span class="badge ${h.risco}">${comPct(riskLabel[h.risco], h)}</span> <span class="vazio">pontuação ${h.score??"—"} · ${h.origem==="manual" ? `alteração manual${h.alterada_por ? ` por ${esc(h.alterada_por)}` : ""}` : h.modelo_risco_id ? `modelo v${h.modelo_risco_id}` : h.origem==="llm" ? "LLM" : "regras"}</span></span></div>
+          <span><span class="badge ${h.risco}">${comPct(riskLabel[h.risco], h)}</span> <span class="vazio">pontuação ${h.score??"n/d"} · ${h.origem==="manual" ? `alteração manual${h.alterada_por ? ` por ${esc(h.alterada_por)}` : ""}` : h.modelo_risco_id ? `modelo v${h.modelo_risco_id}` : h.origem==="llm" ? "LLM" : "regras"}</span></span></div>
         ${h.comentario_predicao ? `<div class="vazio hist-com">${esc(h.comentario_predicao)}</div>` : ""}
         ${h.justificativa ? `<div class="vazio hist-com">Justificativa: ${esc(h.justificativa)}</div>` : ""}`).join("")
         : `<p class="vazio">Nenhuma predição gerada ainda.</p>`}</div>
@@ -1284,8 +1337,8 @@ async function mostrarFicha(matricula, el, resultado=null){
           <tbody>${a.disciplinas.filter(d=>d.semestre===sem).map(d=>{
             const [txt, cor] = SITUACAO[d.situacao] ?? [d.situacao,"neutro"];
             return `<tr><td>${d.disciplina}${d.tentativa>1?` <span class="vazio">(${d.tentativa}ª tentativa)</span>`:""}</td>
-              <td>${fmt(d.nota_n1)}</td><td>${fmt(d.nota_n2)}</td><td>${fmt(d.nota_projeto)}</td>
-              <td><b>${fmt(d.nota_final ?? d.nota_parcial)}</b></td><td>${d.frequencia_percentual==null?"—":d.frequencia_percentual+"%"}</td>
+              ${[d.nota_n1, d.nota_n2, d.nota_projeto].map(v=>`<td>${v==null ? `<span class="vazio">Não realizado</span>` : fmt(v)}</td>`).join("")}
+              <td><b>${fmt(d.nota_final ?? d.nota_parcial)}</b></td><td>${d.frequencia_percentual==null?"n/d":d.frequencia_percentual+"%"}</td>
               <td><span class="badge ${cor}">${txt}</span></td></tr>`;}).join("")}</tbody>
         </table></div>`).join("") || `<h4>Disciplinas</h4><p class="vazio">Nenhuma disciplina registrada.</p>`}`;
     const prever = el.querySelector("#fichaPrever");
@@ -1389,132 +1442,43 @@ document.getElementById("predictBtn").addEventListener("click",async ()=>{
 });
 
 // ---------- avaliação do modelo (regras explicadas no readme.md, seção "Avaliação do modelo de risco") ----------
-let avaliacao = null, avaliacaoGrupos = null, avaliacaoTendencia = null;
-const pct = v => v==null ? "—" : (v*100).toFixed(1).replace(".",",")+"%";
-const dec = v => v==null ? "—" : v.toFixed(3).replace(".",",");
+let avaliacao = null, avaliacaoTendencia = null;
+const pct = v => v==null ? "n/d" : (v*100).toFixed(1).replace(".",",")+"%";
+const dec = v => v==null ? "n/d" : v.toFixed(3).replace(".",",");
 const faixa = (ic, f=pct) => ic ? `IC 95%: ${f(ic[0])} a ${f(ic[1])}` : "";
-const CORTES = {medio_ou_alto:"Médio ou alto = previu evasão", alto:"Só alto = previu evasão"};
-const METRICAS = [
-  ["acuracia","Acurácia","dos alunos, quantos o modelo classificou certo (evadiu ou não)"],
-  ["precisao","Precisão","de quem o modelo apontou, quantos evadiram de fato"],
-  ["revocacao","Revocação (sensibilidade)","de quem evadiu, quantos o modelo apontou antes"],
-  ["especificidade","Especificidade","de quem ficou, quantos o modelo não apontou"],
-  ["f1","F1","equilíbrio entre precisão e revocação (média harmônica)"]];
 async function carregarAvaliacao(){
   const el = document.getElementById("avaliacaoConteudo");
   try{
-    [avaliacao, avaliacaoGrupos, avaliacaoTendencia] = await Promise.all([api("/api/avaliacao"), api("/api/estatisticas/avaliacao"),
-      api("/api/estatisticas/tendencia")]);
+    [avaliacao, avaliacaoTendencia] = await Promise.all([api("/api/avaliacao"), api("/api/estatisticas/tendencia")]);
     renderAvaliacao();
   }
-  catch(e){ el.innerHTML = `<div class="panel"><p class="erro-msg">Não foi possível avaliar o modelo: ${esc(e.message)}</p></div>`; }
+  catch(e){ el.innerHTML = `<div class="panel"><p class="erro-msg">Não foi possível carregar o modelo: ${esc(e.message)}</p></div>`; }
 }
-function graficoRoc(roc, valorAuc){
-  const L = 220, x = f => 34 + f*L, y = t => 10 + (1-t)*L;
-  const pontos = roc.map(p=>`${x(p.fpr).toFixed(1)},${y(p.tpr).toFixed(1)}`).join(" ");
-  return `<svg class="roc" viewBox="0 0 270 268" role="img" aria-label="Curva ROC das regras, AUC ${dec(valorAuc)}">
-    <line class="eixo" x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(0)}"/><line class="eixo" x1="${x(0)}" y1="${y(0)}" x2="${x(0)}" y2="${y(1)}"/>
-    <line class="acaso" x1="${x(0)}" y1="${y(0)}" x2="${x(1)}" y2="${y(1)}"/>
-    <polyline class="traco" pathLength="1" points="${pontos}"/>
-    ${roc.slice(1,-1).map(p=>`<circle class="ponto" cx="${x(p.fpr)}" cy="${y(p.tpr)}" r="3"><title>pontuação ≥ ${p.corte}: acerta ${pct(p.tpr)} de quem evadiu, alarme falso em ${pct(p.fpr)} de quem ficou</title></circle>`).join("")}
-    <text x="${x(.5)}" y="${y(0)+26}" text-anchor="middle">alarme falso (taxa de falso positivo)</text>
-    <text x="12" y="${y(.5)}" text-anchor="middle" transform="rotate(-90 12 ${y(.5)})">acerto (revocação)</text>
-    <text x="${x(.62)}" y="${y(.5)}">acaso (AUC 0,5)</text>
-  </svg>`;
-}
-// modelo treinado x regras, medidos só nos alunos separados para o teste (o modelo nunca os viu)
-function painelModelo(t, corte){
-  if(!t) return `<div class="panel" data-aba="resultado"><h3>Modelo treinado</h3><p class="vazio">Nenhum modelo treinado ainda. No terminal, rode: flask --app app/Espiada.py treinar-modelo</p></div>`;
-  const m = t.metricas, comIc = (v, ic, f) => `${f(v)}<br><small class="vazio" style="font-weight:400">${faixa(ic, f)}</small>`;
-  const linha = (nome, f) => `<tr><td>${nome}</td><td>${f(m.regras)}</td><td><b>${f(m.modelo)}</b></td></tr>`;
-  return `<div class="panel" data-aba="resultado">
-    <h3>Modelo treinado (versão ${t.id})</h3>
-    <p class="note">Aprendeu com ${m.treino.alunos} alunos e foi testado em ${m.teste.alunos} que nunca viu (${m.teste.evasoes} evasões). Ganho de AUC sobre ${esc(m.referencia)}: ${dec(m.ganho_auc.valor)} (${faixa(m.ganho_auc.ic, dec)}).</p>
-    <div class="two-col">
-      <div class="table-wrap"><table class="ficha"><thead><tr><th>No teste</th><th>Regras</th><th>Modelo</th></tr></thead><tbody>
-        ${linha("AUC da ordenação", b=>comIc(b.auc, b.auc_ic, dec))}
-        ${linha("AUC do nível final", b=>comIc(b.auc_nivel, b.auc_nivel_ic, dec))}
-        ${linha("Precisão", b=>pct(b.cortes[corte].precisao))}
-        ${linha("Revocação", b=>pct(b.cortes[corte].revocacao))}
-        ${linha("F1", b=>dec(b.cortes[corte].f1))}
-      </tbody></table></div>
-      <div class="table-wrap"><table class="ficha"><thead><tr><th>Grupo de alunos</th><th>Chance prevista</th><th>Evasão real</th></tr></thead><tbody>
-        ${m.calibracao.map((g,i)=>`<tr><td>${i===0?"Menor risco":i===m.calibracao.length-1?"Maior risco":`Faixa ${i+1}`} (${g.alunos})</td><td>${pct(g.previsto)}</td><td>${pct(g.real)}</td></tr>`).join("")}
-      </tbody></table></div>
-    </div>
-    <p class="note">Níveis do modelo: médio a partir de ${pct(m.cortes.medio)} e alto a partir de ${pct(m.cortes.alto)} de chance de evasão, com as regras duras por cima. As medidas de precisão, revocação e F1 seguem o corte escolhido na sub-aba Acerto.</p>
+// como o modelo pensa, passo a passo, com a versão em uso e as medidas do teste dela
+function painelComoDecide(t){
+  const m = t?.metricas;
+  const teste = m ? `A versão ${t.id}, em uso, aprendeu com ${inteiro(m.treino.alunos)} alunos e foi testada em ${inteiro(m.teste.alunos)} que ela nunca viu (${inteiro(m.teste.evasoes)} evasões). No teste, ela ordenou o risco melhor que as regras: AUC ${dec(m.modelo.auc)} contra ${dec(m.regras.auc)}, ganho de ${dec(m.ganho_auc.valor)} (${faixa(m.ganho_auc.ic, dec)}). Só entra em uso a versão que ganha das regras em todo o IC 95%.`
+    : `Nenhuma versão do modelo foi aprovada ainda. Enquanto isso, o nível sai da pontuação das regras (pesos na área Config.) e a LLM pode mover o nível em no máximo 1 passo. Para treinar, rode no terminal: flask --app app/Espiada.py treinar-modelo`;
+  const passos = [
+    ["O que ele olha", "O histórico de cada aluno vira 11 números: média de nota e de frequência, nota do semestre em curso, taxa e quantidade de reprovações, período, tendência da nota e da frequência ao longo dos semestres, queda de nota, mudança no último semestre e se há histórico suficiente. Nome, matrícula, endereço e perfil socioeconômico ficam de fora."],
+    ["Como ele calcula", "É uma regressão logística. Cada um dos 11 números tem um peso, aprendido com alunos que evadiram e alunos que ficaram. A soma ponderada vira uma chance de evasão entre 0% e 100%. Reprovações e nota caindo de um semestre para outro são o que mais puxa a chance para cima. Nota e frequência altas puxam para baixo."],
+    ["Como a chance vira nível", `Médio a partir de ${Math.round((m?.cortes?.medio ?? .15)*100)}% de chance e alto a partir de ${Math.round((m?.cortes?.alto ?? .30)*100)}%. A taxa geral de evasão é de cerca de 12,8%, então médio já é um pouco acima do comum e alto é mais que o dobro.`],
+    ["Regras duras por cima", "Frequência abaixo de 75% força o nível alto, porque reprova por falta. Com menos de 8 registros acadêmicos, o nível fica no máximo médio, porque há pouco histórico para concluir."],
+    ["Como ele foi testado", teste],
+    ["O papel da LLM", "A LLM recebe o nível e os números, sem nome nem matrícula, e escreve o comentário que explica o risco na ficha. Com o modelo em uso, ela não muda o nível."],
+    ["Histórico", "Cada cálculo vira uma linha nova no histórico do aluno. A secretaria, ou o professor da turma, pode alterar o nível com justificativa, e as regras duras continuam valendo."]];
+  return `<div class="panel" data-aba="como">
+    <h3>Como o modelo decide o risco</h3>
+    <ol class="como-decide">${passos.map(([t,txt])=>`<li><b>${t}.</b> ${txt}</li>`).join("")}</ol>
   </div>`;
 }
 function renderAvaliacao(){
-  const a = avaliacao, g = a.regras, corte = document.getElementById("avCorte")?.value || "medio_ou_alto", m = g.cortes[corte];
-  const maior = Math.max(...Object.values(g.por_nivel).map(n=>n.taxa||0), .01);
-  const barras = ["alto","medio","baixo"].map((n,i)=>{ const d = g.por_nivel[n]; return `
-    <div class="bar-row" style="--i:${i}"><span class="name">${riskLabel[n]}</span>
-      <div class="bar-track"><div class="bar-fill" style="width:${(d.taxa||0)/maior*100}%;background:${riskColor[n]}"></div></div>
-      <span class="val" style="width:52px">${pct(d.taxa)}</span></div>
-    <p class="vazio" style="margin:-8px 0 12px 86px">${d.evasoes} evasões em ${d.alunos} alunos${d.ic?` · ${faixa(d.ic)}`:""}</p>`; }).join("");
-  const celula = (v, total, rot, certo) => `<td class="${certo?"certo":"errado"}"><b>${v}</b><small>${rot} · ${pct(v/total)}</small></td>`;
-  const l = a.llm;
-  const comparacao = !l.alunos ? `<p class="vazio">Nenhum aluno tem predição da LLM guardada ainda. Rode o recálculo em lote (área Config.) com o Ollama ligado para ter o que comparar.</p>` : `
-    ${l.amostra_pequena ? `<p class="aviso">A comparação tem ${l.alunos} aluno(s), com ${l.llm.evasoes} evasão(ões). Para concluir algo, são necessários pelo menos ${l.eventos_minimos} alunos que evadiram e ${l.eventos_minimos} que ficaram: rode o recálculo em lote.</p>`
-      : l.parcial ? `<p class="aviso">Só ${l.alunos} de ${a.alunos} alunos têm predição da LLM. Eles podem não representar o todo, então o resultado vale apenas para esse grupo.</p>` : ""}
-    <div class="table-wrap"><table class="ficha"><thead><tr><th>Mesmos ${l.alunos} alunos</th><th>AUC do nível</th><th>Precisão</th><th>Revocação</th><th>F1</th></tr></thead><tbody>
-      ${[["Regras",l.regras],["Regras + LLM",l.llm]].map(([nome,b])=>`<tr><td>${nome}</td><td>${dec(b.auc)}<br><small class="vazio">${faixa(b.auc_ic,dec)}</small></td><td>${pct(b.cortes[corte].precisao)}</td><td>${pct(b.cortes[corte].revocacao)}</td><td>${dec(b.cortes[corte].f1)}</td></tr>`).join("")}
-    </tbody></table></div>
-    <p class="note">Teste pareado de McNemar neste corte: só a LLM acertou ${l.teste_pareado[corte].so_a} aluno(s), só as regras acertaram ${l.teste_pareado[corte].so_b}; p = ${valorP(l.teste_pareado[corte].p)}. ${l.amostra_pequena ? "Com tão poucos alunos, este resultado não permite concluir." : l.teste_pareado[corte].p<.05 ? "A diferença entre os dois é estatisticamente detectável nestes alunos." : "Não há evidência de diferença entre os dois nestes alunos."}</p>`;
-  document.getElementById("avaliacaoConteudo").innerHTML = `
-    ${painelModelo(a.modelo_treinado, corte)}
-    <div class="stat-grid" data-aba="resultado">
-      <div class="stat-card"><div class="lbl">Alunos avaliados</div><div class="num">${a.alunos}</div></div>
-      <div class="stat-card high"><div class="lbl">Evasões reais</div><div class="num">${a.evasoes}</div><div class="vazio">${pct(a.taxa_evasao)} dos alunos</div></div>
-      <div class="stat-card"><div class="lbl">AUC das regras (nível)</div><div class="num">${dec(g.auc_nivel)}</div><div class="vazio">${faixa(g.auc_nivel_ic,dec)}<br>0,5 = sorteio · 1 = perfeito</div></div>
-      <div class="stat-card"><div class="lbl">F1 (${corte==="alto"?"só alto":"médio ou alto"})</div><div class="num">${dec(m.f1)}</div></div>
-    </div>
-    <div class="two-col" data-aba="acerto">
-      <div class="panel"><h3>Evasão real em cada nível das regras</h3>${barras}
-        <p class="note">Se o modelo ordena bem, a taxa sobe de baixo para alto. A média geral é ${pct(a.taxa_evasao)}.</p></div>
-      <div class="panel"><h3>Curva ROC da pontuação (AUC ${dec(g.auc)})</h3>${graficoRoc(g.roc, g.auc)}
-        <p class="note">Cada ponto é um corte da pontuação das regras (0 a 7), antes das regras duras (${faixa(g.auc_ic,dec)}). Quanto mais a curva sobe à esquerda da diagonal, melhor. O nível das regras (baixo, médio, alto) tem AUC ${dec(g.auc_nivel)}, a do cartão da sub-aba Resultado.</p></div>
-    </div>
-    <div class="panel" data-aba="acerto">
-      <h3>Matriz de confusão das regras</h3>
-      <div class="filters"><select id="avCorte" aria-label="Corte">${Object.entries(CORTES).map(([k,t])=>`<option value="${k}" ${k===corte?"selected":""}>${t}</option>`).join("")}</select></div>
-      <div class="table-wrap"><table class="matriz">
-        <thead><tr><th></th><th>Evadiu</th><th>Não evadiu</th></tr></thead>
-        <tbody>
-          <tr><th>Previu evasão</th>${celula(m.vp,a.alunos,"verdadeiro positivo",true)}${celula(m.fp,a.alunos,"falso positivo (alarme falso)",false)}</tr>
-          <tr><th>Não previu</th>${celula(m.fn,a.alunos,"falso negativo (escapou)",false)}${celula(m.vn,a.alunos,"verdadeiro negativo",true)}</tr>
-        </tbody></table></div>
-      ${METRICAS.map(([k,nome,txt])=>`<div class="detail-row"><span><span class="v">${nome}</span> <span class="vazio">— ${txt}</span></span><span class="v">${k==="f1"?dec(m[k]):pct(m[k])}${m.ic[k]?` <small class="vazio">(${faixa(m.ic[k])})</small>`:""}</span></div>`).join("")}
-      <p class="note">Atenção à acurácia: como só ${pct(a.taxa_evasao)} evadem, quem "chuta" que ninguém evade já acerta ${pct(a.acuracia_chute)}, sem prever nada. Por isso as medidas que importam aqui são revocação, precisão, F1 e AUC.</p>
-      <p class="note">O IC 95% (intervalo de confiança) é a faixa de valores plausíveis para a medida, dada a quantidade de alunos. Ele cobre só a incerteza da amostra: como os dados são sintéticos, não mostra se o modelo funcionaria com alunos reais.</p>
-    </div>
-    ${painelAvaliacaoGrupos(avaliacaoGrupos)}
-    ${painelTendencia(avaliacaoTendencia)}
-    <div class="panel" data-aba="llm"><h3>LLM x regras nos mesmos alunos</h3>${comparacao}</div>`;
-  document.getElementById("avCorte").addEventListener("change", renderAvaliacao);
+  document.getElementById("avaliacaoConteudo").innerHTML = painelComoDecide(avaliacao.modelo_treinado) + painelTendencia(avaliacaoTendencia);
   aplicarAba();
-}
-// modelo por período e por turma, só nos alunos do teste, grupo com poucas evasões não recebe AUC
-function painelAvaliacaoGrupos(g){
-  if(!g?.disponivel) return `<div class="panel" data-aba="grupo"><h3>Modelo por período e por turma</h3><p class="vazio">${esc(g?.motivo || "Indisponível.")}</p></div>`;
-  const linha = x => `<tr><td class="quebra">${esc(x.grupo)}</td><td>${x.alunos}</td><td>${x.evasoes}</td><td>${pct(x.taxa)}</td><td>${pct(x.chance_media)}</td>
-    ${x.suficiente ? `<td><b>${dec(x.auc_modelo)}</b><br><small class="vazio">${faixa(x.auc_modelo_ic,dec)}</small></td><td>${dec(x.auc_regras)}</td><td>${pct(x.revocacao)}</td><td>${pct(x.precisao)}</td>`
-      : `<td colspan="4" class="vazio">Menos de ${g.eventos_minimos} evasões ou permanências</td>`}</tr>`;
-  const cabeca = nome => `<thead><tr><th>${nome}</th><th>Alunos</th><th>Evasões</th><th>Evasão real</th><th>Chance média</th><th>AUC modelo</th><th>AUC regras</th><th>Revocação</th><th>Precisão</th></tr></thead>`;
-  const t = g.por_turma;
-  return `<div class="panel" data-aba="grupo">
-    <h3>Modelo por período e por turma</h3>
-    <p class="vazio" style="margin-bottom:12px">Versão ${g.modelo_id}, medida só nos ${g.alunos_teste} alunos que ela não viu no treino. Revocação e precisão contam médio ou alto como "previu evasão".</p>
-    <div class="table-wrap"><table class="ficha est-tabela">${cabeca("Período")}<tbody>${g.por_periodo.map(linha).join("")}</tbody></table></div>
-    <h4>Turmas do semestre em curso</h4>
-    <p class="aviso">${t.suficientes===0 ? `Nenhuma das ${t.total} turmas tem evasões suficientes para calcular a AUC: a maior reúne ${t.maior_turma} alunos do teste. Use estas linhas só como contagem, sem comparar o acerto entre turmas.` : `${t.suficientes} de ${t.total} turmas têm evasões suficientes para calcular a AUC.`}</p>
-    <div class="table-wrap"><table class="ficha est-tabela">${cabeca("10 turmas com mais evasões no teste")}<tbody>${t.linhas.map(linha).join("")}</tbody></table></div>
-  </div>`;
 }
 
 // tendência: o último semestre concluído dos alunos do teste fica escondido, é previsto e só depois comparado
-const pts = v => v==null ? "—" : "±" + num(v,2);
+const pts = v => v==null ? "n/d" : "±" + num(v,2);
 function painelTendencia(t){
   if(!t) return "";
   const NOMES = {modelo:"Modelo", repetir_anterior:"Repetir o semestre anterior", reta:"Seguir a reta dos semestres"};
@@ -1522,7 +1486,7 @@ function painelTendencia(t){
     ${Object.entries(NOMES).map(([k,nome])=>`<tr><td>${k==="modelo"?`<b>${nome}</b>`:nome}</td><td>${pts(d[k].erro_medio)}</td><td>${pct(d[k].perto)}</td><td>${pct(d[k].direcao)}</td></tr>`).join("")}
     </tbody></table></div>
     <p class="note">${d.aprovado ? `O modelo erra ${num(d.ganho.valor,2)} ponto(s) a menos que repetir o semestre anterior (IC 95%: ${num(d.ganho.ic[0],2)} a ${num(d.ganho.ic[1],2)}), então é ele que faz a previsão.` : `O modelo não errou menos que repetir o semestre anterior em todo o IC 95% (${num(d.ganho.ic[0],2)} a ${num(d.ganho.ic[1],2)}), então a previsão repete o semestre anterior.`}</p>`; };
-  const seta = d => ({sobe:"↑ sobe", desce:"↓ desce", "estável":"→ estável"})[d];
+  const seta = d => ({sobe:"sobe", desce:"desce", "estável":"estável"})[d];
   return `<div class="panel" data-aba="tendencia">
     <h3>Tendência de nota e frequência</h3>
     <p class="note">Aprendeu com ${t.alunos_treino} alunos. Nos ${t.alunos_teste} alunos do teste, o último semestre concluído ficou escondido: o modelo previu a média dele só com os semestres anteriores, e a previsão foi comparada com o que aconteceu. Mudança de até ${num(t.limiar,0)} pontos conta como estável.</p>
@@ -1535,14 +1499,14 @@ function painelTendencia(t){
     <div class="table-wrap"><table class="ficha est-tabela"><thead><tr><th>Período</th><th>Alunos</th><th>Semestre</th><th>Nota</th><th>Frequência</th></tr></thead><tbody>
       ${t.previsao_periodos.map(p=>`<tr><td>${p.periodo}º</td><td>${p.alunos}</td><td>${esc(p.semestre)}</td><td>${num(p.nota.previsto)} <small class="vazio">${seta(p.nota.direcao)} (era ${num(p.nota.anterior)})</small></td><td>${num(p.frequencia.previsto)}% <small class="vazio">${seta(p.frequencia.direcao)} (era ${num(p.frequencia.anterior)}%)</small></td></tr>`).join("")}
     </tbody></table></div>
-    <p class="note">Os dados são sintéticos: o acerto aqui não prova que a previsão funcionaria com alunos reais.</p>
+    <p class="note">Os dados são sintéticos. Com dados reais, a mesma comparação mostraria o acerto da previsão sobre as notas da instituição.</p>
   </div>`;
 }
 
 // ---------- estatística (escolhas de cada cálculo no readme.md, seção "Estatística") ----------
-const num = (v, casas=1) => v==null ? "—" : Number(v).toFixed(casas).replace(".",",");
-const inteiro = v => v==null ? "—" : Number(v).toLocaleString("pt-BR");
-const valorP = p => p==null ? "—" : p<.001 ? "< 0,001" : num(p,3);
+const num = (v, casas=1) => v==null ? "n/d" : Number(v).toFixed(casas).replace(".",",");
+const inteiro = v => v==null ? "n/d" : Number(v).toLocaleString("pt-BR");
+const valorP = p => p==null ? "n/d" : p<.001 ? "< 0,001" : num(p,3);
 const NOME_VARIAVEL = {nota:"Nota", frequencia:"Frequência"};
 let estOpcoes = null, estDados = null, estCarregado = false, evasaoCarregada = false, estPedido = 0;
 
@@ -1619,21 +1583,39 @@ function tabelaDescritiva(d){
 }
 // largura real do painel: o SVG é desenhado nela para o texto não encolher no celular nem crescer no monitor
 const larguraEst = () => { const w = document.getElementById("estConteudo").clientWidth; return w ? Math.max(300, w-46) : 620; };
-function graficoHistograma(faixas, nome, medida, W=520){
+function graficoHistograma(faixas, nome, medida, W=520, unidade="registros", corte=null){
   const H=230, m={l:48,r:10,t:22,b:34}, largura=(W-m.l-m.r)/faixas.length, maior=Math.max(1,...faixas.map(f=>f.n));
-  const y = v => H-m.b-(v/maior)*(H-m.t-m.b), x = v => m.l + v/100*(W-m.l-m.r);
+  const ini = faixas[0].de, fim = faixas.at(-1).ate;
+  const y = v => H-m.b-(v/maior)*(H-m.t-m.b), x = v => m.l + (v-ini)/(fim-ini)*(W-m.l-m.r);
   const total = faixas.reduce((s,f)=>s+f.n,0);
   const grade = [0,.5,1].map(f=>`<line class="${f?"grade":"eixo"}" x1="${m.l}" x2="${W-m.r}" y1="${y(maior*f)}" y2="${y(maior*f)}"/><text x="${m.l-6}" y="${y(maior*f)+4}" text-anchor="end">${inteiro(Math.round(maior*f))}</text>`).join("");
   const barras = faixas.map((f,i)=>{
     const bx = m.l+i*largura+1, bw = largura-2, by = y(f.n), h = H-m.b-by, r = Math.min(4,h,bw/2);
     return (f.n ? `<path class="barra" style="--i:${i}" fill="var(--serie-1)" d="M${bx} ${H-m.b}V${by+r}Q${bx} ${by} ${bx+r} ${by}H${bx+bw-r}Q${bx+bw} ${by} ${bx+bw} ${by+r}V${H-m.b}Z"/>` : "")
-      + `<rect class="alvo" x="${m.l+i*largura}" y="${m.t}" width="${largura}" height="${H-m.t-m.b}" data-dica="${nome} de ${f.de} a ${f.ate}\n${inteiro(f.n)} registros (${pct(total?f.n/total:0)})"/>`;
+      + `<rect class="alvo" x="${m.l+i*largura}" y="${m.t}" width="${largura}" height="${H-m.t-m.b}" data-dica="${nome} de ${f.de} a ${f.ate}\n${inteiro(f.n)} ${unidade} (${pct(total?f.n/total:0)})"/>`;
   }).join("");
-  const eixoX = [0,25,50,75,100].map(v=>`<text x="${x(v)}" y="${H-m.b+16}" text-anchor="middle">${v}</text>`).join("");
+  const passoX = fim-ini >= 100 ? 25 : 10;
+  const eixoX = Array.from({length:Math.floor((fim-ini)/passoX)+1},(_,i)=>ini+i*passoX).map(v=>`<text x="${x(v)}" y="${H-m.b+16}" text-anchor="middle">${v}</text>`).join("");
   const mediana = medida ? `<line x1="${x(medida.mediana)}" x2="${x(medida.mediana)}" y1="${m.t-4}" y2="${H-m.b}" stroke="var(--text-strong)" stroke-width="1.5" stroke-dasharray="4 3" pointer-events="none"/>
     <text class="forte" x="${x(medida.mediana)}" y="${m.t-8}" text-anchor="${medida.mediana>70?"end":"middle"}">mediana ${num(medida.mediana)}</text>` : "";
-  return `<svg class="est-grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histograma de ${nome}, ${inteiro(total)} registros${medida?`, mediana ${num(medida.mediana)}`:""}">${grade}${barras}${eixoX}${mediana}
+  const linhaCorte = corte ? `<line x1="${x(corte.valor)}" x2="${x(corte.valor)}" y1="${m.t-4}" y2="${H-m.b}" stroke="var(--risk-high)" stroke-width="1.5" stroke-dasharray="4 3" pointer-events="none"/>
+    <text x="${x(corte.valor)-4}" y="${m.t+8}" text-anchor="end" style="fill:var(--risk-high-text)">${corte.texto}</text>` : "";
+  return `<svg class="est-grafico" viewBox="0 0 ${W} ${H}" role="img" aria-label="Histograma de ${nome}, ${inteiro(total)} ${unidade}${medida?`, mediana ${num(medida.mediana)}`:""}">${grade}${barras}${eixoX}${linhaCorte}${mediana}
     <text x="${(m.l+W-m.r)/2}" y="${H-4}" text-anchor="middle">${nome} (faixas de 5 pontos)</text></svg>`;
+}
+// histograma do painel: um valor por aluno (a lista já filtrada pelo período), em faixas de 5 pontos,
+// com a linha do corte que pesa no risco (frequência abaixo de 75% força alto, nota abaixo de 60 soma pontos)
+function histogramaAlunos(lista, campo){
+  const valores = lista.map(a=>a[campo]).filter(v=>v!=null).sort((a,b)=>a-b);
+  if(!valores.length) return `<p style="font-size:13px;color:var(--text-muted)">Nenhum dado disponível ainda.</p>`;
+  const meio = valores.length/2, mediana = valores.length%2 ? valores[Math.floor(meio)] : (valores[meio-1]+valores[meio])/2;
+  const [nome, corte] = campo==="freq" ? ["Frequência", {valor:75, texto:"abaixo de 75%: alto"}] : ["Nota média", {valor:60, texto:"abaixo de 60"}];
+  const abaixo = valores.filter(v=>v<corte.valor).length;
+  const inicio = Math.min(corte.valor-10, Math.floor(valores[0]/10)*10), n = (100-inicio)/5;
+  const faixas = Array.from({length:n},(_,i)=>({de:inicio+i*5, ate:inicio+i*5+5, n:0}));
+  valores.forEach(v=>faixas[Math.min(n-1, Math.floor((v-inicio)/5))].n++);
+  return graficoHistograma(faixas, nome, {mediana}, 560, "alunos", corte)
+    + `<p class="note">${inteiro(abaixo)} de ${inteiro(valores.length)} alunos (${pct(abaixo/valores.length)}) ficam abaixo de ${corte.valor}${campo==="freq"?"%":""}.</p>`;  // o balão é o da Estatística (#dicaEst)
 }
 function graficoBoxplot(linhas, rotulo){
   const W=760, passo=28, m={l:230,r:18,t:24,b:10}, H=m.t+m.b+linhas.length*passo, x = v => m.l + v/100*(W-m.l-m.r);
@@ -1674,10 +1656,10 @@ function graficoLinha(pontos, H=250, W=620){
 }
 function tendenciaFicha(t){
   if(!t) return "";
-  const parte = (a, nome, u) => { const d = t[a]; return `${nome} ${num(d.previsto)}${u} (${d.direcao}, era ${num(d.anterior)}${u}; erro médio de ${num(d.erro_medio,1)} no teste)`; };
+  const parte = (a, nome, u) => { const d = t[a]; return `${nome} ${num(d.previsto)}${u} (${d.direcao}, era ${num(d.anterior)}${u}, erro médio de ${num(d.erro_medio,1)} no teste)`; };
   return `<p class="vazio" style="margin-top:4px">Previsão para ${esc(t.semestre)}${t.em_curso?" (em curso)":""}: ${parte("nota","nota","")} · ${parte("frequencia","frequência","%")}.</p>`;
 }
-const textoTendencia = v => v==null ? "—" : `${v>0?"+":""}${num(v,2)}`;
+const textoTendencia = v => v==null ? "n/d" : `${v>0?"+":""}${num(v,2)}`;
 function evolucaoFicha(ev, largura){
   if(!ev || ev.pontos.length<2) return "";
   return `<h4>Evolução por semestre</h4>${graficoLinha(ev.pontos, 210, largura>0 ? Math.max(300, largura-4) : 620)}
@@ -1686,17 +1668,17 @@ function evolucaoFicha(ev, largura){
 function tabelaAprovacao(linhas){
   return `<div class="table-wrap"><table class="est-tabela"><thead><tr><th>Grupo</th><th>Concluídas</th><th>Aprovação</th><th>Reprovação</th><th>IC 95%</th><th>Por nota</th><th>Por frequência</th><th>Composição</th></tr></thead><tbody>
     ${linhas.map(l=>`<tr><td class="quebra">${esc(l.grupo)}</td><td>${inteiro(l.concluidas)}</td><td>${pct(l.taxa_aprovacao)}</td><td><b>${pct(l.taxa_reprovacao)}</b></td>
-      <td>${l.ic_reprovacao ? `${pct(l.ic_reprovacao[0])} a ${pct(l.ic_reprovacao[1])}` : "—"}</td><td>${pct(l.taxa_reprovacao_nota)}</td><td>${pct(l.taxa_reprovacao_frequencia)}</td>
+      <td>${l.ic_reprovacao ? `${pct(l.ic_reprovacao[0])} a ${pct(l.ic_reprovacao[1])}` : "n/d"}</td><td>${pct(l.taxa_reprovacao_nota)}</td><td>${pct(l.taxa_reprovacao_frequencia)}</td>
       <td><div class="est-pilha" role="img" aria-label="Reprovação por nota ${pct(l.taxa_reprovacao_nota)}, por frequência ${pct(l.taxa_reprovacao_frequencia)}"><i style="width:${(l.taxa_reprovacao_nota||0)*100}%;background:var(--serie-1)"></i><i style="width:${(l.taxa_reprovacao_frequencia||0)*100}%;background:var(--serie-2)"></i></div></td></tr>`).join("") || `<tr><td colspan="8" class="vazio">Nenhuma matrícula concluída neste filtro.</td></tr>`}
   </tbody></table></div>`;
 }
 function renderAprovacao(){
-  const recorte = document.getElementById("estRecorte").value, a = estDados.aprovacao;
+  const recorte = valorPilula("estRecorte"), a = estDados.aprovacao;
   const t = a.turma, aviso = recorte==="turma" ? `<p class="vazio" style="margin-bottom:10px">As ${t.linhas.length} turmas que mais reprovam, entre as ${inteiro(t.aptas)} com pelo menos ${t.minimo} matrículas concluídas. O CSV traz todas as ${inteiro(t.total)}.</p>` : "";
   document.getElementById("estAprovacao").innerHTML = aviso + tabelaAprovacao(recorte==="turma" ? t.linhas : a[recorte]);
 }
 function renderBoxplot(){
-  const v = document.getElementById("estBoxVar").value, g = document.getElementById("estBoxGrupo").value;
+  const v = valorPilula("estBoxVar"), g = valorPilula("estBoxGrupo");
   document.getElementById("estBoxplot").innerHTML = estDados.boxplots[v][g].length
     ? graficoBoxplot(estDados.boxplots[v][g], x => g==="periodo" ? `${x}º período` : x) : `<p class="vazio">Sem dados neste filtro.</p>`;
 }
@@ -1705,7 +1687,7 @@ function renderEstatistica(filtros){
   if(!d.descritiva.nota && !d.descritiva.frequencia){
     el.innerHTML = `<div class="panel"><p class="vazio">Nenhum dado para esta combinação de filtros. Recortes com menos de ${d.grupo_minimo} alunos também ficam ocultos, para que os números não identifiquem ninguém.</p></div>`; return;
   }
-  const antes = {r:document.getElementById("estRecorte")?.value, v:document.getElementById("estBoxVar")?.value, g:document.getElementById("estBoxGrupo")?.value};
+  const antes = {r:valorPilula("estRecorte"), v:valorPilula("estBoxVar"), g:valorPilula("estBoxGrupo")};
   const ev = d.evolucao;
   el.innerHTML = `
     <div class="panel" data-aba="resumo">
@@ -1722,15 +1704,15 @@ function renderEstatistica(filtros){
     </div>
     <div class="panel" data-aba="desempenho">
       <div class="est-cabeca"><h3>Boxplot</h3><div class="est-acoes">
-        <select id="estBoxVar" aria-label="Variável do boxplot"><option value="nota">Nota</option><option value="frequencia">Frequência</option></select>
-        <select id="estBoxGrupo" aria-label="Agrupar boxplot por"><option value="periodo">Por período</option><option value="disciplina">Por disciplina</option></select>
+        ${pilulas("estBoxVar", "Variável do boxplot", [["nota","Nota"],["frequencia","Frequência"]], antes.v)}
+        ${pilulas("estBoxGrupo", "Agrupar boxplot por", [["periodo","Por período"],["disciplina","Por disciplina"]], antes.g)}
       </div></div>
       <div class="est-rolagem" id="estBoxplot"></div>
       <p class="note">A caixa vai do 1º ao 3º quartil, o traço escuro é a mediana e os bigodes alcançam o valor mais distante dentro de 1,5 intervalo interquartil.</p>
     </div>
     <div class="panel" data-aba="desempenho">
       <div class="est-cabeca"><h3>Aprovação e reprovação</h3><div class="est-acoes">
-        <select id="estRecorte" aria-label="Recorte da aprovação"><option value="disciplina">Por disciplina</option><option value="turma">Por turma</option><option value="semestre">Por semestre</option></select>
+        ${pilulas("estRecorte", "Recorte da aprovação", [["disciplina","Por disciplina"],["turma","Por turma"],["semestre","Por semestre"]], antes.r)}
         ${linkCsv("aprovacao", filtros)}
       </div></div>
       <div id="estAprovacao"></div>
@@ -1742,7 +1724,6 @@ function renderEstatistica(filtros){
       ${ev.pontos.length>1 ? graficoLinha(ev.pontos, 270, larguraEst()) : `<p class="vazio">Este filtro tem só um semestre: não há evolução para mostrar.</p>`}
       <p class="note">Tendência por semestre concluído (inclinação da regressão linear): nota ${textoTendencia(ev.tendencia.nota)} pontos e frequência ${textoTendencia(ev.tendencia.frequencia)} pontos percentuais. O filtro de período mostra quem estava naquele período em cada semestre: dá para ver se o 3º período de hoje vai melhor que o de anos anteriores.</p>
     </div>`;
-  if(antes.r){ document.getElementById("estRecorte").value = antes.r; document.getElementById("estBoxVar").value = antes.v; document.getElementById("estBoxGrupo").value = antes.g; }
   renderBoxplot(); renderAprovacao(); aplicarAba();
   ["estBoxVar","estBoxGrupo"].forEach(id=>document.getElementById(id).addEventListener("change", renderBoxplot));
   document.getElementById("estRecorte").addEventListener("change", renderAprovacao);
@@ -1771,28 +1752,59 @@ function renderEvasao(a){
       <p class="vazio" style="margin-bottom:12px">Taxa geral: ${pct(a.taxa)} (${a.evasoes} de ${inteiro(a.alunos)} alunos). Cada aluno conta uma vez. O traço mostra o IC 95% da taxa de evasão do grupo.</p>
       <div class="table-wrap"><table class="est-tabela"><thead><tr><th>Fator</th><th>Evasão por grupo</th><th>Razão de chances</th><th>V de Cramér</th><th>p (Holm)</th><th>Associação</th></tr></thead><tbody>
         ${a.fatores.map(f=>`<tr><td class="quebra"><b>${esc(f.nome)}</b></td><td style="min-width:300px">${f.grupos.map(g=>nivelFator(g,maior)).join("")}</td>
-          <td>${f.razao_chances ? `${num(f.razao_chances.valor,2)}<br><small class="vazio">${num(f.razao_chances.ic[0],2)} a ${num(f.razao_chances.ic[1],2)}</small>` : "—"}</td>
-          <td>${f.teste ? num(f.teste.v_cramer,3) : "—"}</td><td>${f.teste ? valorP(f.teste.p_holm) : "—"}</td><td>${f.teste ? selo(f.teste.p_holm) : "—"}</td></tr>`).join("")}
+          <td>${f.razao_chances ? `${num(f.razao_chances.valor,2)}<br><small class="vazio">${num(f.razao_chances.ic[0],2)} a ${num(f.razao_chances.ic[1],2)}</small>` : "n/d"}</td>
+          <td>${f.teste ? num(f.teste.v_cramer,3) : "n/d"}</td><td>${f.teste ? valorP(f.teste.p_holm) : "n/d"}</td><td>${f.teste ? selo(f.teste.p_holm) : "n/d"}</td></tr>`).join("")}
       </tbody></table></div>
-      <p class="note">A razão de chances compara o primeiro grupo com o segundo, sem ajustar pelos outros fatores. O V de Cramér mede o tamanho da associação (de 0 a 1). A associação vem do teste qui-quadrado, com valor-p corrigido por Holm porque vários testes são feitos de uma vez; o intervalo da razão de chances não tem essa correção e pode excluir o 1 mesmo sem associação detectada. Reprovações se acumulam com o tempo, então parte desse efeito vem do período do aluno. Associação não prova causa, e os dados são sintéticos.</p>
+      <p class="note">A razão de chances compara o primeiro grupo com o segundo, sem ajustar pelos outros fatores. O V de Cramér mede o tamanho da associação (de 0 a 1). A associação vem do teste qui-quadrado, com valor-p corrigido por Holm porque vários testes são feitos de uma vez. O intervalo da razão de chances não tem essa correção e pode excluir o 1 mesmo sem associação detectada. Reprovações se acumulam com o tempo, então parte desse efeito vem do período do aluno. Associação não prova causa, e os dados são sintéticos.</p>
     </div>
     <div class="panel" data-aba="fatores">
       <div class="est-cabeca"><h3>Correlação com a evasão</h3>${linkCsv("correlacoes")}</div>
       <div class="table-wrap"><table class="est-tabela"><thead><tr><th>Variável</th><th>Alunos</th><th>Pearson (r)</th><th>Spearman (ρ)</th><th>p (Holm)</th><th>Intensidade</th></tr></thead><tbody>
-        ${a.correlacoes.map(c=>`<tr><td>${esc(c.nome)}</td><td>${inteiro(c.n)}</td><td>${num(c.pearson,3)}</td><td>${num(c.spearman,3)}</td><td>${valorP(c.pearson_p_holm)}</td><td>${c.pearson==null?"—":intensidade(c.pearson)}</td></tr>`).join("")}
+        ${a.correlacoes.map(c=>`<tr><td>${esc(c.nome)}</td><td>${inteiro(c.n)}</td><td>${num(c.pearson,3)}</td><td>${num(c.spearman,3)}</td><td>${valorP(c.pearson_p_holm)}</td><td>${c.pearson==null?"n/d":intensidade(c.pearson)}</td></tr>`).join("")}
       </tbody></table></div>
-      <p class="note">Valor positivo: quanto maior a variável, mais evasão. Com 5000 alunos, até uma correlação muito fraca fica estatisticamente significativa; por isso, olhe a intensidade junto com o valor-p.</p>
+      <p class="note">Valor positivo: quanto maior a variável, mais evasão. Com 5000 alunos, até uma correlação muito fraca fica estatisticamente significativa. Por isso, olhe a intensidade junto com o valor-p.</p>
     </div>
     <div class="panel" data-aba="grupos">
       <div class="est-cabeca"><h3>Comparação entre grupos</h3>${linkCsv("comparacoes")}</div>
-      <div class="table-wrap"><table class="est-tabela"><thead><tr><th>Grupos</th><th>Variável</th><th>Médias</th><th>Diferença (IC 95%)</th><th>d de Cohen</th><th>p Welch</th><th>p Mann-Whitney</th><th>Conclusão</th></tr></thead><tbody>
-        ${a.comparacoes.map(c=>`<tr><td class="quebra"><b>${esc(c.fator)}</b><br><small class="vazio">${esc(c.grupo_a)} x ${esc(c.grupo_b)}</small></td><td>${esc(c.variavel)}</td>
-          <td>${num(c.media_a,2)} x ${num(c.media_b,2)}</td><td>${num(c.diferenca,2)}<br><small class="vazio">${num(c.ic[0],2)} a ${num(c.ic[1],2)}</small></td>
-          <td>${num(c.d_cohen,3)} <small class="vazio">${efeitoD(c.d_cohen)}</small></td><td>${valorP(c.p_welch_holm)}</td><td>${valorP(c.p_mann_whitney_holm)}</td><td>${selo(Math.max(c.p_welch_holm,c.p_mann_whitney_holm))}</td></tr>`).join("")}
-      </tbody></table></div>
-      <p class="note">A diferença é a média do primeiro grupo menos a do segundo, por aluno. O teste de Welch compara as médias e o de Mann-Whitney não supõe distribuição normal; a conclusão só marca diferença quando os dois concordam, já com a correção de Holm.</p>
+      <p class="vazio" style="margin-bottom:12px">Cada cartão divide os alunos em dois grupos e compara a média de nota e de frequência deles. O ponto é a diferença entre os grupos e o traço em volta é a faixa de valores plausíveis (IC 95%). Se o traço cruza a linha do zero, não dá para dizer que os grupos são diferentes.</p>
+      <div class="cmp-grid">${cartoesComparacao(a.comparacoes)}</div>
+      <p class="note">A conclusão usa dois testes, Welch (compara as médias) e Mann-Whitney (não supõe distribuição normal), com a correção de Holm porque vários testes são feitos de uma vez. Ela só marca diferença quando os dois concordam. O efeito (d de Cohen) diz se a diferença é grande o bastante para importar: com 4000 alunos, até diferenças pequenas aparecem nos testes. Associação não prova causa, e os dados são sintéticos.</p>
     </div>`;
   aplicarAba();
+}
+// comparação entre grupos: um cartão por fator, uma linha por variável, com a diferença e o IC 95% num eixo
+// centrado no zero (mesma escala para a mesma variável em todos os cartões, para dar para comparar)
+function cartoesComparacao(lista){
+  const escala = {};
+  lista.forEach(c=>escala[c.variavel] = Math.max(escala[c.variavel]||0, Math.abs(c.ic[0]), Math.abs(c.ic[1])));
+  const unidade = v => v==="Frequência" ? " p.p." : " ponto(s)";
+  const media = (c, v) => c.variavel==="Frequência" ? num(v)+"%" : num(v);
+  const linha = c => {
+    const p = Math.max(c.p_welch_holm, c.p_mann_whitney_holm), achou = p < .05;
+    const W = 300, meio = W/2, x = v => meio + v/escala[c.variavel]*(meio-12), cor = achou ? "var(--action-accent)" : "var(--text-muted)";
+    const frase = achou
+      ? `O grupo "${esc(c.grupo_a)}" tem ${c.variavel.toLowerCase()} ${num(Math.abs(c.diferenca),1)}${unidade(c.variavel)} ${c.diferenca<0?"menor":"maior"} que o grupo "${esc(c.grupo_b)}". Efeito ${efeitoD(c.d_cohen)}.`
+      : `Sem diferença detectada entre os grupos.`;
+    return `<div class="cmp-linha">
+      <div class="cmp-topo"><b>${esc(c.variavel)}</b>${selo(p, "Diferença detectada", "Sem diferença")}</div>
+      <div class="cmp-medias"><span>${esc(c.grupo_a)}: <b>${media(c, c.media_a)}</b></span><span>${esc(c.grupo_b)}: <b>${media(c, c.media_b)}</b></span></div>
+      <svg class="cmp-eixo" viewBox="0 0 ${W} 34" role="img" aria-label="Diferença de ${num(c.diferenca,2)}, IC 95% de ${num(c.ic[0],2)} a ${num(c.ic[1],2)}">
+        <line x1="${meio}" x2="${meio}" y1="2" y2="22" stroke="var(--border-strong)" stroke-dasharray="3 3"/>
+        <line x1="${x(c.ic[0])}" x2="${x(c.ic[1])}" y1="12" y2="12" stroke="${cor}" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="${x(c.diferenca)}" cy="12" r="5" fill="${cor}"/>
+        <text x="4" y="32">menor em ${esc(c.grupo_a)}</text><text x="${meio}" y="32" text-anchor="middle">0</text><text x="${W-4}" y="32" text-anchor="end">maior em ${esc(c.grupo_a)}</text>
+      </svg>
+      <p class="cmp-frase">${frase}</p>
+      <small class="vazio">Diferença ${num(c.diferenca,2)} (IC 95%: ${num(c.ic[0],2)} a ${num(c.ic[1],2)}) · d de Cohen ${num(c.d_cohen,2)} · p Welch ${valorP(c.p_welch_holm)} · p Mann-Whitney ${valorP(c.p_mann_whitney_holm)}</small>
+    </div>`;
+  };
+  const fatores = [...new Set(lista.map(c=>c.fator))];
+  return fatores.map(f=>{
+    const doFator = lista.filter(c=>c.fator===f), c = doFator[0];
+    return `<div class="cmp-card"><h4>${esc(f)}</h4>
+      <p class="vazio">${esc(c.grupo_a)}: ${inteiro(c.n_a)} alunos · ${esc(c.grupo_b)}: ${inteiro(c.n_b)} alunos</p>
+      ${doFator.map(linha).join("")}</div>`;
+  }).join("");
 }
 // cartões do Painel: seguem o filtro de período
 let descritivaPedido = 0;
@@ -1824,7 +1836,7 @@ Promise.all([api("/api/sessao"), api("/api/alunos")]).then(([eu, lista])=>{
   abrirRota();
 });
 ["searchInput","filterTurma","filterRisco"].forEach(id=>document.getElementById(id).addEventListener("input", ()=>{ pagina.alunos = 0; renderTable(); }));
-["painelTurma","painelGrafico"].forEach(id=>document.getElementById(id).addEventListener("change",renderPainel));
+document.getElementById("painelTurma").addEventListener("change",renderPainel);
 document.getElementById("painelTurma").addEventListener("change", renderDescritivaPainel);
 </script>
 </body>

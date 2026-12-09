@@ -69,7 +69,7 @@ assert "Teste" not in str(banco.consultar("SELECT senha_hash FROM usuario"))  # 
 
 # ---------- verificação em duas etapas (MFA): só para quem tem e-mail de verificação cadastrado ----------
 enviados = []
-mfa.enviar = lambda destino, codigo: enviados.append((destino, codigo))  # simula o SMTP
+mfa.enviar = lambda destino, codigo, finalidade="login": enviados.append((destino, codigo, finalidade))  # simula o SMTP
 chama("POST", "/api/usuarios", {"login": "z@simpa.test", "perfil": "secretaria", "nome": "Z", "senha": SENHA,
                                 "email_mfa": "sem-arroba"}, 400)
 chama("POST", "/api/usuarios", {"login": "bia@simpa.test", "perfil": "secretaria", "nome": "Bia", "senha": SENHA,
@@ -110,6 +110,39 @@ mfa_cli.post("/api/login", json={"login": "bia@simpa.test", "senha": SENHA})
 for _ in range(4):
     mfa_cli.post("/api/login/codigo", json={"codigo": errado})
 assert mfa_cli.post("/api/login", json={"login": "bia@simpa.test", "senha": SENHA}).status_code == 429
+
+# ---------- esqueci minha senha: código no e-mail vinculado à conta e senha nova ----------
+enviados.clear()
+NOVA = "Nova#2026x"
+rec = Espiada.app.test_client()
+assert rec.post("/api/senha/redefinir", json={"codigo": "123456", "senha": NOVA}).status_code == 401  # sem pedir antes
+# login que não existe: a mesma resposta, nada enviado, e o erro do código não conta que ele não existe
+assert rec.post("/api/senha/esqueci", json={"login": "ninguem@simpa.test"}).get_json() == {"ok": True} and not enviados
+r = rec.post("/api/senha/redefinir", json={"codigo": "123456", "senha": NOVA})
+assert r.status_code == 401 and "incorreto ou vencido" in r.get_json()["erro"], r.get_json()
+# sem e-mail vinculado: avisa que precisa vincular um, nada enviado
+r = rec.post("/api/senha/esqueci", json={"login": " Caio@Simpa.test "})
+assert r.status_code == 400 and "vincular um e-mail" in r.get_json()["erro"] and not enviados, r.get_json()
+# com e-mail vinculado, o código vai para ele
+chama("PUT", "/api/usuarios/caio@simpa.test/email_mfa", {"email_mfa": "caio@exemplo.com"})
+assert rec.post("/api/senha/esqueci", json={"login": " Caio@Simpa.test "}).get_json() == {"ok": True}
+assert len(enviados) == 1 and enviados[0][0] == "caio@exemplo.com" and enviados[0][2] == "senha", enviados
+cod = enviados[0][1]
+assert cod not in str(banco.consultar("SELECT * FROM codigo_senha"))  # no banco, só o hash
+assert rec.post("/api/senha/redefinir", json={"codigo": cod, "senha": "fraca"}).status_code == 400  # não gasta o código
+errado = "000000" if cod != "000000" else "111111"
+r = rec.post("/api/senha/redefinir", json={"codigo": errado, "senha": NOVA})
+assert r.status_code == 401 and "incorreto ou vencido" in r.get_json()["erro"]
+assert rec.post("/api/senha/redefinir", json={"codigo": cod, "senha": NOVA}).get_json() == {"ok": True}
+assert rec.get("/api/alunos").status_code == 401  # trocar a senha não abre a sessão
+assert usuario.autenticar("caio@simpa.test", NOVA) and not usuario.autenticar("caio@simpa.test", SENHA)
+assert rec.post("/api/senha/redefinir", json={"codigo": cod, "senha": NOVA}).status_code == 401  # já usado
+corpos = str(banco.consultar("SELECT login, corpo FROM auditoria WHERE funcao IN ('auth.esqueci_senha', 'auth.redefinir_senha')"))
+assert "caio@simpa.test" in corpos and cod not in corpos and NOVA not in corpos  # código e senha nunca são gravados
+# mais de 3 pedidos em 15 min para o mesmo e-mail: 429
+assert rec.post("/api/senha/esqueci", json={"login": "caio@simpa.test"}).status_code == 200
+assert rec.post("/api/senha/esqueci", json={"login": "caio@simpa.test"}).status_code == 429
+chama("PUT", "/api/usuarios/caio@simpa.test/email_mfa", {"email_mfa": ""})
 
 # ---------- secretaria vê tudo ----------
 assert chama("GET", "/api/cursos")[0]["nome"] == "Engenharia de Software"
@@ -184,16 +217,17 @@ chama("POST", "/api/alunos/XYZ/predicao/alteracao", {"nivel": "baixo", "justific
 
 # ---------- pesos das regras: só a secretaria muda, valem na hora para o cálculo por regras ----------
 pesos = chama("GET", "/api/config/pesos")
-assert {p["regra"]: p["peso"] for p in pesos} == {"freq": 2, "nota": 2, "reprovacoes": 1, "reclamacoes": 1,
-                                                  "distancia": 1} and all(p["peso"] == p["padrao"] for p in pesos)
+assert {p["regra"]: p["peso"] for p in pesos} == {"freq": 2, "nota": 2, "reprovacoes": 2, "reclamacoes": 1,
+                                                  "distancia": 0} and all(p["peso"] == p["padrao"] for p in pesos)
 for corpo in ({"chute": 1}, {"nota": 6}, {"nota": -1}, {"nota": "2"}, {"nota": True}, {"nota": 1.5}, {}):
     chama("PUT", "/api/config/pesos", corpo, 400)
 ruim = {"freq": 50, "nota": 40, "reprovacoes": 2, "reclamacoes": 1, "distancia": 80, "registros": 25}
 assert calcular_risco(ruim)["score"] == 7
-novos = chama("PUT", "/api/config/pesos", {"distancia": 0, "nota": 4})
-assert {p["regra"]: p["peso"] for p in novos}["distancia"] == 0 and novos[-1]["alterado_por"]
-assert calcular_risco(ruim)["score"] == 2 + 4 + 1 + 1 + 0  # o cache dos pesos zera ao salvar
-chama("PUT", "/api/config/pesos", {"distancia": 1, "nota": 2})  # volta ao padrão: o resto do teste conta com ele
+assert "Mora a mais de 30 km do campus" not in str(calcular_risco(ruim)["fatores"])  # peso 0: sai da explicação
+novos = chama("PUT", "/api/config/pesos", {"distancia": 1, "nota": 4})
+assert {p["regra"]: p["peso"] for p in novos}["distancia"] == 1 and novos[-1]["alterado_por"]
+assert calcular_risco(ruim)["score"] == 2 + 4 + 2 + 1 + 1  # o cache dos pesos zera ao salvar
+chama("PUT", "/api/config/pesos", {"distancia": 0, "nota": 2})  # volta ao padrão: o resto do teste conta com ele
 assert calcular_risco(ruim)["score"] == 7
 
 # ---------- relatórios: curso, turma e aluno, em JSON e CSV ----------
@@ -213,6 +247,14 @@ n = banco.consultar("SELECT count(*) AS n FROM registros_academicos WHERE turma_
 assert len(rel["linhas"]) == n > 0 and "Docente" in dict(rel["resumo"]), rel
 rel = chama("GET", "/api/relatorios/aluno?matricula=AES0001")
 assert len(rel["linhas"]) == len(chama("GET", "/api/alunos/AES0001")["disciplinas"]) and rel["titulo"].startswith("Relatório")
+# prova ou projeto sem nota no banco vira "Não realizado" (a nota que existe continua número)
+sem_nota = {(d["disciplina"], c) for d in chama("GET", "/api/alunos/AES0001")["disciplinas"]
+            for c in ("nota_n1", "nota_n2", "nota_projeto") if d[c] is None}
+assert all((l[c] == "Não realizado") == ((l["disciplina"], c) in sem_nota) for l in rel["linhas"]
+           for c in ("nota_n1", "nota_n2", "nota_projeto")), rel["linhas"][:3]
+# situação em palavras, nunca o código do banco (EM_CURSO)
+assert {l["situacao"] for l in rel["linhas"]} <= {"Aprovado", "Em curso", "Reprovado por nota", "Reprovado por frequência"}
+assert dict(rel["resumo"])["Situação"] == "Ativo" and all("_" not in str(l["situacao"]) for l in chama("GET", "/api/relatorios/curso")["linhas"])
 assert api.get("/api/relatorios/aluno?matricula=AES0001&formato=csv").status_code == 200
 chama("GET", "/api/relatorios/turma?turma=abc", status=400)
 chama("GET", "/api/relatorios/turma", status=400)
@@ -373,10 +415,10 @@ assert not any(r["funcao"] == "predicoes.andamento_do_recalculo" for r in regist
 assert all("senha" not in (r["corpo"] or "") and SENHA not in (r["corpo"] or "") for r in registro)
 assert not any(s in str(registro) for s in SENHAS.values())
 pesos_ok = [r for r in registro if r["funcao"] == "predicoes.salvar_pesos" and r["status"] == 200]
-assert len(pesos_ok) == 2 and '"distancia": 0' in pesos_ok[0]["corpo"], pesos_ok  # a alteração guarda o que foi enviado
+assert len(pesos_ok) == 2 and '"distancia": 1' in pesos_ok[0]["corpo"], pesos_ok  # a alteração guarda o que foi enviado
 import json
 NIVEIS = {"baixo", "medio", "alto"}
-assert [json.loads(r["anterior"]) for r in pesos_ok] == [{"distancia": 1, "nota": 2}, {"distancia": 0, "nota": 4}]  # e o que havia antes
+assert [json.loads(r["anterior"]) for r in pesos_ok] == [{"distancia": 0, "nota": 2}, {"distancia": 1, "nota": 4}]  # e o que havia antes
 geradas = [r for r in registro if r["funcao"] == "alunos.gerar_predicao" and r["status"] == 201]
 assert geradas and all(json.loads(r["anterior"])["nivel"] in NIVEIS and json.loads(r["corpo"])["nivel"] in NIVEIS
                        for r in geradas), geradas  # predição gerada: nível de antes e o novo
@@ -390,9 +432,9 @@ assert lista == sorted(lista, key=lambda r: -r["id"]) and len(chama("GET", "/api
 
 # ---------- limite: 10 alterações pela mesma função a cada 3 h, por usuário ----------
 for _ in range(10 - len(pesos_ok)):  # duas já foram feitas no teste dos pesos
-    chama("PUT", "/api/config/pesos", {"distancia": 1, "nota": 2})
+    chama("PUT", "/api/config/pesos", {"distancia": 0, "nota": 2})
 for _ in range(2):  # a recusada não gasta a cota: segue recusando, sem estender o prazo
-    assert "limite de 10" in chama("PUT", "/api/config/pesos", {"distancia": 1, "nota": 2}, 429)["erro"]
+    assert "limite de 10" in chama("PUT", "/api/config/pesos", {"distancia": 0, "nota": 2}, 429)["erro"]
 chama("PUT", "/api/config/pesos", {"nota": 9}, 429)  # o limite vem antes da validação
 chama("GET", "/api/config/pesos")  # consulta não tem limite
 chama("POST", "/api/alunos/AES0001/predicao", status=201)  # outra função, outra cota

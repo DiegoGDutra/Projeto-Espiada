@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Espiada — Acesso</title>
+<title>Espiada · Acesso</title>
 <link rel="stylesheet" href="/static/design/styles.css">
 <script src="/static/design/tema.js"></script>
 <script src="/static/design/clique.js" defer></script>
@@ -25,10 +25,14 @@ main{width:100%;max-width:400px;}
 .forgot{display:inline-block;font-size:13px;margin:2px 0 24px;}
 .erro{color:var(--status-danger-text);font-size:13px;margin-bottom:12px;}
 .erro:empty{display:none;}
+.ok{color:var(--status-success-text);font-size:13px;margin-bottom:12px;}
+.ok:empty{display:none;}
+.card-texto{font-size:14px;line-height:1.6;color:var(--text-muted);margin-bottom:16px;}
+.card-texto b{color:var(--text-strong);}
+.dica{font-size:12px;line-height:1.5;color:var(--text-muted);margin:-4px 0 12px;}
+#novaSenha{margin-top:16px;}
 .footer-login{text-align:center;font-size:12px;color:var(--text-muted);line-height:1.6;max-width:400px;}
 .footer-login a{text-decoration:underline;}
-#etapaCodigo .card-texto{font-size:14px;line-height:1.6;color:var(--text-muted);margin-bottom:16px;}
-#etapaCodigo .card-texto b{color:var(--text-strong);}
 /* casas do código (como o "Code Slots" do React Bits, em JS puro): um input de verdade por cima das 6 casas, para
    colar, preencher pelo SMS/e-mail e leitor de tela funcionarem; as casas só desenham os dígitos */
 .slots{position:relative;display:flex;justify-content:center;gap:8px;margin-bottom:4px;}
@@ -76,58 +80,105 @@ main{width:100%;max-width:400px;}
       <div><h1>Espiada</h1><p>Monitoramento e Predição Acadêmica</p></div>
     </div>
 
-    <div id="etapaSenha">
+    <!-- cada bloco aparece nas etapas de data-etapas; os campos dos outros ficam desligados (não vão no envio) -->
+    <div data-etapas="senha">
       <p class="req">* indica um campo obrigatório</p>
       <div class="esp-input esp-input--lg"><input name="login" type="email" placeholder="E-mail*" aria-label="E-mail" required autocomplete="username"></div>
       <div class="esp-input esp-input--lg"><input name="senha" type="password" placeholder="Senha*" aria-label="Senha" required autocomplete="current-password"></div>
-      <a class="forgot" href="#">Esqueceu o seu usuário ou senha?</a>
+      <a class="forgot" href="#" id="esqueci">Esqueceu o seu usuário ou senha?</a>
     </div>
-    <!-- 2ª etapa, só para quem tem e-mail de verificação cadastrado -->
-    <div id="etapaCodigo" hidden>
-      <p class="card-texto">Enviamos um código de 6 dígitos para <b id="destino"></b>. Ele vale por 10 minutos.</p>
+    <!-- esqueci minha senha, 1ª etapa: o e-mail de acesso -->
+    <div data-etapas="esqueci" hidden>
+      <p class="card-texto">Informe o e-mail que você usa para entrar. Enviamos um código para o e-mail vinculado à sua conta, para você criar uma senha nova. Se a conta não tiver e-mail vinculado, peça à secretaria para vincular um. Se não lembrar o seu usuário, procure a secretaria.</p>
+      <div class="esp-input esp-input--lg"><input name="login" type="email" placeholder="E-mail*" aria-label="E-mail de acesso" required autocomplete="username"></div>
+    </div>
+    <!-- código de 6 dígitos: 2ª etapa do login (quem tem e-mail de verificação) e da troca de senha -->
+    <div data-etapas="codigo redefinir" hidden>
+      <p class="card-texto" data-etapas="codigo">Enviamos um código de 6 dígitos para <b id="destino"></b>. Ele vale por 10 minutos.</p>
+      <p class="card-texto" data-etapas="redefinir">Se <b id="pedido"></b> tiver acesso ao Espiada, enviamos um código de 6 dígitos para o e-mail vinculado à conta. Ele vale por 10 minutos. Digite o código e escolha a senha nova.</p>
       <div class="slots" id="slots">
         <input name="codigo" id="codigo" inputmode="numeric" pattern="[0-9]{6}" maxlength="6"
-          aria-label="Código de verificação de 6 dígitos" autocomplete="one-time-code" disabled>
+          aria-label="Código de verificação de 6 dígitos" autocomplete="one-time-code" required disabled>
         <span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span><span class="slot"></span>
       </div>
     </div>
+    <div id="novaSenha" data-etapas="redefinir" hidden>
+      <div class="esp-input esp-input--lg"><input name="nova" type="password" placeholder="Nova senha*" aria-label="Nova senha" required autocomplete="new-password" minlength="8"></div>
+      <p class="dica">8 ou mais caracteres, com maiúscula, minúscula, número e caractere especial.</p>
+      <div class="esp-input esp-input--lg"><input name="repetida" type="password" placeholder="Repita a nova senha*" aria-label="Repita a nova senha" required autocomplete="new-password"></div>
+    </div>
+    <p class="ok" id="ok" role="status"></p>
     <p class="erro" id="erro" role="alert"></p>
     <button type="submit" class="esp-btn esp-btn--primary esp-btn--lg esp-btn--block" id="enviar">Acessar</button>
-    <a class="voltar" href="/" id="voltar" hidden>Entrar com outro e-mail</a>
+    <a class="voltar" href="/" id="voltar" hidden></a>
   </form>
   </main>
 
   <footer class="footer-login">
-    <p>&copy; 2026 Espiada — SIMPA. Projeto acadêmico.</p>
-    <p><a href="https://www.stj.jus.br/sites/portalp/Leis-e-normas/lei-geral-de-protecao-de-dados-pessoais-lgpd" target="_blank" rel="noopener">LGPD — Lei nº 13.709/2018</a>.</p>
+    <p>&copy; 2026 Espiada (SIMPA). Projeto acadêmico.</p>
+    <p><a href="https://www.stj.jus.br/sites/portalp/Leis-e-normas/lei-geral-de-protecao-de-dados-pessoais-lgpd" target="_blank" rel="noopener">LGPD, Lei nº 13.709/2018</a>.</p>
     <p><a href="sobre.html#sobre">Sobre</a> · <a href="sobre.html#termos">Termos de Uso</a> · <a href="sobre.html#privacidade">Privacidade (LGPD)</a> · <a href="sobre.html#cookies">Cookies</a> · <a href="sobre.html#contato">Contato</a></p>
   </footer>
 <script src="/static/design/olho.js"></script>
 <script>
 efeitoOlho(document.querySelector('.mark'));
-// 1ª etapa: e-mail e senha. Com e-mail de verificação cadastrado, a resposta é 202 e pede o código (2ª etapa).
-const form = document.getElementById('form'), erro = document.getElementById('erro'), codigo = document.getElementById('codigo');
-let etapa = 'senha';
+// etapas: senha (login) -> codigo (só com e-mail de verificação, resposta 202);
+// esqueci (e-mail de acesso) -> redefinir (código + senha nova) -> senha de novo
+const form = document.getElementById('form'), erro = document.getElementById('erro'), ok = document.getElementById('ok'),
+  codigo = document.getElementById('codigo'), enviar = document.getElementById('enviar'), voltar = document.getElementById('voltar');
+const BOTAO = {senha: 'Acessar', codigo: 'Confirmar código', esqueci: 'Enviar código', redefinir: 'Trocar senha'};
+const VOLTAR = {codigo: 'Entrar com outro e-mail', esqueci: 'Voltar para o login', redefinir: 'Voltar para o login'};
+let etapa;
+function mostrar(nova) {
+  etapa = nova;
+  form.querySelectorAll('[data-etapas]').forEach(bloco => {
+    const visivel = bloco.dataset.etapas.split(' ').includes(nova);
+    bloco.hidden = !visivel;
+    if (bloco.matches('div')) bloco.querySelectorAll('input').forEach(i => i.disabled = !visivel);
+  });
+  enviar.textContent = BOTAO[nova];
+  voltar.hidden = !VOLTAR[nova]; voltar.textContent = VOLTAR[nova] || '';
+  erro.textContent = '';
+  codigo.value = ''; desenharCasas();
+  (form.querySelector('[data-etapas]:not([hidden]) input:not([disabled])') || codigo).focus();
+}
+document.getElementById('esqueci').addEventListener('click', e => {
+  e.preventDefault();
+  ok.textContent = '';
+  const login = form.querySelector('[data-etapas="senha"] [name=login]').value;
+  mostrar('esqueci');
+  form.querySelector('[data-etapas="esqueci"] [name=login]').value = login;  // já vem com o e-mail digitado
+});
+
 form.addEventListener('submit', async e => {
   e.preventDefault();
-  erro.textContent = '';
+  erro.textContent = ''; ok.textContent = '';
   const dados = Object.fromEntries(new FormData(form));
-  const [url, corpo] = etapa === 'senha' ? ['/api/login', {login: dados.login, senha: dados.senha}] : ['/api/login/codigo', {codigo: dados.codigo}];
-  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)});
+  if (etapa === 'redefinir' && dados.nova !== dados.repetida) { erro.textContent = 'as duas senhas não são iguais'; return; }
+  const [url, corpo] = {
+    senha: ['/api/login', {login: dados.login, senha: dados.senha}],
+    codigo: ['/api/login/codigo', {codigo: dados.codigo}],
+    esqueci: ['/api/senha/esqueci', {login: dados.login}],
+    redefinir: ['/api/senha/redefinir', {codigo: dados.codigo, senha: dados.nova}],
+  }[etapa];
+  enviar.disabled = true;
+  const r = await fetch(url, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(corpo)})
+    .finally(() => enviar.disabled = false);
   const resposta = await r.json();
-  if (r.status === 202 && resposta.mfa) {
-    etapa = 'codigo';
-    document.getElementById('etapaSenha').hidden = true;
-    document.getElementById('etapaCodigo').hidden = false;
+  if (etapa === 'senha' && r.status === 202 && resposta.mfa) {
+    mostrar('codigo');
     document.getElementById('destino').textContent = resposta.destino;
-    document.getElementById('voltar').hidden = false;
-    document.getElementById('enviar').textContent = 'Confirmar código';
-    form.querySelectorAll('#etapaSenha input').forEach(i => i.disabled = true);
-    codigo.disabled = false; codigo.required = true; codigo.focus();
+  } else if (r.ok && etapa === 'esqueci') {
+    mostrar('redefinir');
+    document.getElementById('pedido').textContent = dados.login;
+  } else if (r.ok && etapa === 'redefinir') {
+    form.querySelectorAll('[name=nova], [name=repetida]').forEach(i => i.value = '');
+    mostrar('senha');
+    ok.textContent = 'Senha trocada. Entre com a senha nova.';
   } else if (r.ok) location.href = 'interface.html';
   else {
     erro.textContent = resposta.erro;
-    if (etapa === 'codigo') {
+    if (etapa === 'codigo' || etapa === 'redefinir') {
       codigo.value = ''; desenharCasas();
       slots.classList.remove('errado'); void slots.offsetWidth; slots.classList.add('errado');  // treme de novo a cada erro
       codigo.focus();
@@ -152,10 +203,13 @@ function desenharCasas() {
   });
   return digitos;
 }
-codigo.addEventListener('input', () => { erro.textContent = ''; if (desenharCasas().length === 6) form.requestSubmit(); });
+codigo.addEventListener('input', () => {  // no login, com os 6 dígitos envia sozinho; na troca de senha, vai para a senha
+  erro.textContent = '';
+  if (desenharCasas().length === 6) etapa === 'codigo' ? form.requestSubmit() : form.querySelector('[name=nova]').focus();
+});
 codigo.addEventListener('focus', () => slots.classList.add('focado'));
 codigo.addEventListener('blur', () => slots.classList.remove('focado'));
-desenharCasas();
+mostrar('senha');
 
 // a íris do logo segue o mouse, sem sair do globo do olho
 const pupila = document.getElementById('pupila');

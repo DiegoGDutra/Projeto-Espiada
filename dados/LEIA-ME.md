@@ -1,10 +1,10 @@
-# Dataset sintético SIMPA - Engenharia de Software
+# Dataset sintético SIMPA (Engenharia de Software)
 
 Base inteiramente sintética, criada para ensino de banco de dados, estatística, APIs e predição acadêmica. Nenhum registro representa pessoa real.
 
 ## Escopo
 
-- 5000 alunos e 450 docentes (18 a cada 200 alunos), 8 períodos e exatamente 5 disciplinas curriculares por período (40 disciplinas). Os alunos 1-120 são os originais; os demais foram gerados por `scripts/ampliar_dados.py` com as mesmas regras.
+- 5000 alunos e 450 docentes (18 a cada 200 alunos), 8 períodos e exatamente 5 disciplinas curriculares por período (40 disciplinas). Os alunos 1-120 são os originais. Os demais foram gerados por `scripts/ampliar_dados.py` com as mesmas regras.
 - 8 semestres letivos, de 2023-1 a 2026-2, com histórico e período atual. Todo semestre tem alunos do 1º ao 8º período.
 - 15 turmas de entrada (ingresso de 2019-2 a 2026-2). Quem entrou até 2022-2 já concluiu o 8º período: são 980 alunos com `status` FORMADO em `matriculas_curso` (bolsa ENCERRADA), com registros só a partir de 2023-1 e sem indicador de risco nem desfecho. Os outros 4020 estão ATIVOS, cerca de 500 em cada período.
 - 2851 turmas (seções A, B, C... de 45 vagas, com os alunos divididos por igual: de 35 a 45 em cada) e 120158 registros acadêmicos, incluindo tentativas repetidas e 20100 matrículas em andamento.
@@ -44,12 +44,12 @@ Base inteiramente sintética, criada para ensino de banco de dados, estatística
 - Campos vazios representam NULL. Identificadores são inteiros e estáveis.
 - Valores monetários estão em reais. Notas e frequências variam de 0 a 100.
 - CEPs, nomes e logradouros são fictícios. Distâncias e tempos são aproximações para fins didáticos.
-- A visão analítica tem uma linha por aluno; a tabela normalizada de registros acadêmicos tem uma linha por aluno, turma e tentativa.
+- A visão analítica tem uma linha por aluno. A tabela normalizada de registros acadêmicos tem uma linha por aluno, turma e tentativa.
 
 ## Relações principais
 
 - alunos 1:1 enderecos_alunos e 1:N perfis_socioeconomicos
-- alunos 1:N matriculas_curso; matriculas_curso 1:N registros_academicos
-- cursos 1:N disciplinas; disciplinas 1:N turmas; turmas 1:N registros_academicos
+- alunos 1:N matriculas_curso. Matriculas_curso 1:N registros_academicos
+- cursos 1:N disciplinas. Disciplinas 1:N turmas. Turmas 1:N registros_academicos
 - alunos N:N tipos_bolsa por bolsas_alunos
 - matriculas_curso 1:N indicadores_risco e 1:N desfechos_alunos

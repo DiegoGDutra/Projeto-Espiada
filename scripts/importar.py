@@ -19,11 +19,12 @@ ORDEM = ["cursos", "periodos_curriculares", "disciplinas", "cidades", "docentes"
          "perfis_socioeconomicos", "tipos_bolsa", "bolsas_alunos", "matriculas_curso", "turmas",
          "registros_academicos", "indicadores_risco", "desfechos_alunos"]  # ordem das chaves estrangeiras
 
-# login, perfil, senha, vínculo (matrícula do aluno / docente_id). Troque as senhas fora do ambiente de teste.
+# login, perfil, senha, vínculo (matrícula do aluno / docente_id). Senha 1234 só para teste: troque fora dele
+# (ela não passa na regra de senha forte, que vale para senhas novas).
 LOGINS_PADRAO = [
-    ("secretaria@simpa.test", "secretaria", "Secretaria#2026", None),
-    ("professor@simpa.test", "professor", "Professor#2026", 1),  # vinculado ao docente_id 1
-    ("aluno@simpa.test", "aluno", "Aluno#2026", "AES0001"),
+    ("secretaria@simpa.test", "secretaria", "1234", None),
+    ("professor@simpa.test", "professor", "1234", 1),  # vinculado ao docente_id 1
+    ("aluno@simpa.test", "aluno", "1234", "AES0001"),
 ]
 
 

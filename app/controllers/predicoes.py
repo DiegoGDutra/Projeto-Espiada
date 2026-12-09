@@ -20,7 +20,7 @@ def _rodar(forcar):
     try:
         resumo = predicao.recalcular_todos(forcar, ao_progredir=andamento.update)
         if resumo["interrompido"]:
-            andamento.update(resumo, estado="erro", erro="a LLM falhou várias vezes seguidas; recálculo interrompido")
+            andamento.update(resumo, estado="erro", erro="a LLM falhou várias vezes seguidas, recálculo interrompido")
         else:
             andamento.update(resumo, estado="concluido")
     except Exception as e:
@@ -106,7 +106,7 @@ def recalcular_cli(forcar):
         raise click.ClickException(e.mensagem)
     click.echo()
     if resumo["interrompido"]:
-        raise click.ClickException("a LLM falhou várias vezes seguidas; recálculo interrompido")
+        raise click.ClickException("a LLM falhou várias vezes seguidas, recálculo interrompido")
 
 
 @bp.cli.command("treinar-modelo")

@@ -8,6 +8,7 @@ Configuração por variáveis de ambiente (detalhes no readme.md, seção "A LLM
 """
 import json
 import os
+import re
 
 from models.banco import ErroModelo
 
@@ -20,6 +21,11 @@ MANTER_CARREGADO = "30m"  # o Ollama descarrega o modelo após 5 min parado, ass
 
 # temperatura 0 e seed fixa: mesma entrada, mesma resposta. num_ctx e num_predict pequenos poupam memória de vídeo
 OPCOES = {"temperature": 0, "seed": 42, "num_ctx": 4096, "num_predict": 300}
+# a gpt-oss não desliga o raciocínio, só escolhe o nível, e o raciocínio conta no num_predict
+GPT_OSS = MODELO.startswith("gpt-oss")
+PENSAR = "low" if GPT_OSS else False
+if GPT_OSS:
+    OPCOES["num_predict"] = 1500
 
 # o Ollama obriga a resposta a seguir este formato (saída estruturada)
 FORMATO = {
@@ -83,7 +89,7 @@ def avaliar(contexto):
                                     + "\n</dados_do_aluno>"},
     ]
     try:
-        resposta = _cliente().chat(model=MODELO, messages=mensagens, format=FORMATO, think=False, options=OPCOES,
+        resposta = _cliente().chat(model=MODELO, messages=mensagens, format=FORMATO, think=PENSAR, options=OPCOES,
                                   keep_alive=MANTER_CARREGADO)
         texto = resposta.message.content
     except ErroModelo:
@@ -101,4 +107,10 @@ def _validar(texto):
         dados = None
     if not isinstance(dados, dict) or dados.get("nivel") not in NIVEIS or not isinstance(dados.get("comentario"), str):
         raise ErroModelo(502, "a LLM respondeu fora do formato esperado")
-    return {"nivel": dados["nivel"], "comentario": dados["comentario"].strip()[:500], "modelo": MODELO}
+    return {"nivel": dados["nivel"], "comentario": _limpar(dados["comentario"])[:500], "modelo": MODELO}
+
+
+def _limpar(texto):
+    """O aluno lê o comentário: sem ponto e vírgula, travessão nem seta, como o resto do texto do sistema."""
+    texto = re.sub(r"\s*;\s*(\S?)", lambda m: ". " + m.group(1).upper(), texto.strip())
+    return re.sub(r"\s*[—–→]\s*", ", ", texto).strip(" ,")
