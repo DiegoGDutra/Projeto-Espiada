@@ -1,11 +1,13 @@
-"""Treinamento do modelo de risco: aprende os pesos com alunos de desfecho conhecido e prova o acerto em alunos à parte.
+"""Treinamento do modelo de risco: aprende os pesos com alunos de desfecho conhecido e prova o acerto por validação cruzada.
 
-1. separa 20% dos alunos para o teste (mesma proporção de evasão nos dois grupos).
-2. ajusta uma regressão logística nos outros 80% e mede a estabilidade com validação cruzada.
-3. compara com a referência (as regras ou o modelo ativo) só nos alunos do teste.
-4. aprova o modelo apenas se o ganho de AUC for positivo em todo o intervalo de confiança de 95%.
+1. divide os alunos em 5 partes (mesma proporção de evasão em todas).
+2. em 5 rodadas, aprende com 4 partes e prevê a que ficou de fora: cada aluno recebe uma chance de um modelo que não o viu.
+3. compara essas chances com a referência (as regras ou o modelo ativo) em todos os alunos.
+4. aprova apenas se o ganho de AUC for positivo em todo o intervalo de confiança de 95%.
+5. a versão guardada aprende com todos os alunos (a prova mediu a receita, com 80% dos alunos em cada rodada).
 O passo a passo está no readme.md, seção "Treinamento do modelo de risco".
 """
+import functools
 import math
 import random
 
@@ -13,7 +15,7 @@ from models import alunos, avaliacao, modelo_risco, predicao
 from models.banco import ErroModelo
 
 SEMENTE = 2026             # mesma divisão a cada treino: o resultado pode ser reproduzido
-PROPORCAO_TESTE = 0.2
+PROPORCAO_TESTE = 0.2      # só a tendência de nota e frequência (tendencia.py) ainda separa alunos para o teste
 DOBRAS = 5
 REGULARIZACAO = 1.0        # penalidade L2: evita pesos exagerados
 ITERACOES = 8              # passos do método de Newton, a regressão logística converge em poucos
@@ -70,32 +72,27 @@ def ajustar(valores, real):
             "medias": medias, "desvios": desvios}
 
 
-def dividir(real):
-    """(índices do treino, índices do teste), com a mesma proporção de evasão nos dois."""
-    rnd = random.Random(SEMENTE)
-    treino, teste = [], []
+def dobras(real, k=DOBRAS, semente=SEMENTE):
+    """k grupos de alunos (índices) com a mesma proporção de evasão em cada um."""
+    rnd, saida = random.Random(semente), [[] for _ in range(k)]
     for classe in (True, False):
         grupo = [i for i, r in enumerate(real) if r == classe]
         rnd.shuffle(grupo)
-        corte = round(len(grupo) * PROPORCAO_TESTE)
-        teste += grupo[:corte]
-        treino += grupo[corte:]
-    return sorted(treino), sorted(teste)
+        for j, i in enumerate(grupo):
+            saida[j % k].append(i)
+    return saida
 
 
-def _validacao_cruzada(valores, real):
-    """AUC de cada aluno do treino previsto por um modelo que não o viu."""
-    ordem = list(range(len(real)))
-    random.Random(SEMENTE).shuffle(ordem)
-    previsto = [0.0] * len(real)
-    for dobra in range(DOBRAS):
-        fora = ordem[dobra::DOBRAS]
+def fora_da_dobra(valores, real):
+    """Chance de cada aluno prevista por um modelo que não o viu: em 5 rodadas, aprende com 4 partes e prevê a quinta."""
+    chances = [0.0] * len(real)
+    for fora in dobras(real):
         separados = set(fora)
-        dentro = [i for i in ordem if i not in separados]
+        dentro = [i for i in range(len(real)) if i not in separados]
         pesos = ajustar([valores[i] for i in dentro], [real[i] for i in dentro])
         for i in fora:
-            previsto[i] = modelo_risco.probabilidade(pesos, valores[i])
-    return avaliacao.auc(previsto, real)
+            chances[i] = modelo_risco.probabilidade(pesos, valores[i])
+    return chances
 
 
 def _ganho(novo, referencia, real):
@@ -137,53 +134,52 @@ def _dados_de_treino():
     return matriculas, [evadiu[m] for m in matriculas], [dados[m] for m in matriculas], resumo
 
 
-def alunos_do_teste(modelo):
-    """Alunos que o modelo não viu no treino: [{aluno, evadiu, chance}]. Refaz a divisão e confere se ela reproduz a AUC
-    guardada, se os dados mudaram desde o treino, devolve None em vez de arriscar medir em alunos do treino."""
+@functools.lru_cache(maxsize=2)
+def _fora_da_dobra_guardado(modelo_id, auc_guardada):
     matriculas, real, valores, resumo = _dados_de_treino()
-    _, i_teste = dividir(real)
-    y, chances = [real[i] for i in i_teste], [modelo_risco.probabilidade(modelo["pesos"], valores[i]) for i in i_teste]
-    guardado = modelo["metricas"]
-    if (len(y), sum(y)) != (guardado["teste"]["alunos"], guardado["teste"]["evasoes"]) \
-            or avaliacao.auc(chances, y) != guardado["modelo"]["auc"]:
+    chances = fora_da_dobra(valores, real)
+    if avaliacao.auc(chances, real) != auc_guardada:
         return None
-    return [{"aluno": resumo[matriculas[i]], "evadiu": r, "chance": c} for i, r, c in zip(i_teste, y, chances)]
+    return [{"aluno": resumo[m], "evadiu": r, "chance": c} for m, r, c in zip(matriculas, real, chances)]
+
+
+def alunos_previstos_fora(modelo):
+    """Todos os alunos com a chance que receberam na validação cruzada (de um modelo que não os viu):
+    [{aluno, evadiu, chance}]. Refaz as rodadas e confere se elas reproduzem a AUC guardada. Se os dados mudaram desde
+    o treino, devolve None em vez de medir com chances que não são as da prova. Fica em memória por versão."""
+    return _fora_da_dobra_guardado(modelo["id"], modelo["metricas"]["modelo"]["auc"])
 
 
 def treinar():
-    """Treina, testa e guarda uma nova versão. Devolve {id, aprovado, referencia, metricas}."""
+    """Treina, prova por validação cruzada e guarda uma nova versão. Devolve {id, aprovado, referencia, metricas}."""
     matriculas, real, valores, resumo = _dados_de_treino()
     if min(sum(real), len(real) - sum(real)) < EVASOES_MINIMAS:
         raise ErroModelo(400, f"são necessários pelo menos {EVASOES_MINIMAS} alunos que evadiram e {EVASOES_MINIMAS} que ficaram")
-    i_treino, i_teste = dividir(real)
-    x_treino, y_treino = [valores[i] for i in i_treino], [real[i] for i in i_treino]
-    pesos = ajustar(x_treino, y_treino)
-
-    y_teste = [real[i] for i in i_teste]
-    chances = [modelo_risco.probabilidade(pesos, valores[i]) for i in i_teste]
-    do_teste = [resumo[matriculas[i]] for i in i_teste]
-    niveis = [predicao.aplicar_regras_duras(a, modelo_risco.nivel(c))[0] for a, c in zip(do_teste, chances)]
-    regras = [predicao.calcular_risco(a) for a in do_teste]
+    chances = fora_da_dobra(valores, real)  # a prova: cada aluno previsto por um modelo que não o viu
+    todos = [resumo[m] for m in matriculas]
+    niveis = [predicao.aplicar_regras_duras(a, modelo_risco.nivel(c))[0] for a, c in zip(todos, chances)]
+    regras = [predicao.calcular_risco(a) for a in todos]
     atual = modelo_risco.ativo()
     if atual:
+        # a versão em uso já viu estes alunos (aprendeu com todos): a comparação a favorece, então a troca é cautelosa
         referencia = f"modelo v{atual['id']}"
-        pontos_ref = [modelo_risco.probabilidade(atual["pesos"], valores[i]) for i in i_teste]
+        pontos_ref = [modelo_risco.probabilidade(atual["pesos"], v) for v in valores]
     else:
         referencia, pontos_ref = "regras", [r["score"] for r in regras]
-    ganho = _ganho(chances, pontos_ref, y_teste)
+    ganho = _ganho(chances, pontos_ref, real)
     aprovado = ganho["ic"][0] > 0
-    base = sum(y_teste) / len(y_teste)
+    base = sum(real) / len(real)
     metricas = {
-        "treino": {"alunos": len(y_treino), "evasoes": sum(y_treino)},
-        "teste": {"alunos": len(y_teste), "evasoes": sum(y_teste)},
-        "auc_validacao_cruzada": _validacao_cruzada(x_treino, y_treino),
-        "modelo": _medidas(niveis, chances, y_teste),
-        "regras": _medidas([r["risco"] for r in regras], [r["score"] for r in regras], y_teste),
+        "treino": {"alunos": len(real), "evasoes": sum(real)},  # a versão guardada aprende com todos
+        "teste": {"alunos": len(real), "evasoes": sum(real), "dobras": DOBRAS},  # e todos são provados, fora da dobra
+        "modelo": _medidas(niveis, chances, real),
+        "regras": _medidas([r["risco"] for r in regras], [r["score"] for r in regras], real),
         "referencia": referencia, "ganho_auc": ganho,
-        "brier": {"modelo": round(sum((c - y) ** 2 for c, y in zip(chances, y_teste)) / len(y_teste), 4),
+        "brier": {"modelo": round(sum((c - y) ** 2 for c, y in zip(chances, real)) / len(real), 4),
                   "taxa_geral": round(base * (1 - base), 4)},
-        "calibracao": _calibracao(chances, y_teste),
+        "calibracao": _calibracao(chances, real),
         "cortes": {"medio": modelo_risco.CORTE_MEDIO, "alto": modelo_risco.CORTE_ALTO},
     }
+    pesos = ajustar(valores, real)
     return {"id": modelo_risco.salvar(pesos, metricas, aprovado), "aprovado": aprovado, "referencia": referencia,
             "metricas": metricas}

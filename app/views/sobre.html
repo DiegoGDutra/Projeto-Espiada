@@ -42,12 +42,13 @@
     h2 { font: var(--weight-medium) 20px/1.35 var(--font-sans); color: var(--text-strong); margin-bottom: 16px; }
     h3 { font: var(--type-panel-title); color: var(--text-strong); margin-bottom: 10px; }
     strong { font-weight: var(--weight-medium); color: var(--text-strong); }
-    p, ul, table { font-size: 14px; color: var(--text-body); margin-bottom: 12px; }
-    ul { padding-left: 20px; }
+    p, ul, ol, table { font-size: 14px; color: var(--text-body); margin-bottom: 12px; }
+    ul, ol { padding-left: 20px; }
     li { margin-bottom: 6px; }
     table { width: 100%; border-collapse: collapse; margin-bottom: 0; }
     th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
     td { overflow-wrap: anywhere; }
+    .nowrap { white-space: nowrap; overflow-wrap: normal; }
     tr:last-child > * { border-bottom: none; }
     th { font-size: 13px; color: var(--text-muted); font-weight: var(--weight-regular); }
     .tabela { overflow-x: auto; border: 1px solid var(--border-subtle); border-radius: var(--radius-card); margin-bottom: 12px; }
@@ -68,11 +69,12 @@
     <a class="voltar" href="/">Voltar ao sistema</a>
     <header>
       <h1>Espiada (SIMPA)</h1>
-      <p>Sobre o projeto, termos de uso, privacidade e cookies · Última atualização: 30/11/2026</p>
+      <p>Sobre o projeto, termos de uso, privacidade e cookies · Última atualização: 09/12/2026</p>
     </header>
 
     <nav role="tablist" aria-label="Seções">
       <button role="tab" id="aba-sobre" aria-controls="sobre">Sobre</button>
+      <button role="tab" id="aba-modelo" aria-controls="modelo">LLM</button>
       <button role="tab" id="aba-equipe" aria-controls="equipe">Equipe</button>
       <button role="tab" id="aba-termos" aria-controls="termos">Termos de Uso</button>
       <button role="tab" id="aba-privacidade" aria-controls="privacidade">Privacidade (LGPD)</button>
@@ -99,8 +101,8 @@
             <tr><th>Dados</th><td>Dataset sintético: 5000 alunos (4020 no curso e 980 formados) e 450 docentes de Engenharia de Software, semestres 2023-1 a 2026-2, com alunos do 1º ao 8º período em todo semestre</td></tr>
             <tr><th>Estatística</th><td>Medidas descritivas, histogramas, boxplots, intervalos de confiança, qui-quadrado, correlação, testes t de Welch, Mann-Whitney e McNemar, com correção de Holm. Contas próprias em Python, sem biblioteca estatística</td></tr>
             <tr><th>Segurança</th><td>Acesso só por HTTPS, nome e matrícula dos alunos cifrados no banco, login com senha forte, verificação em duas etapas por e-mail para quem tem e-mail de verificação cadastrado, troca de senha esquecida por um código mandado ao e-mail vinculado à conta e bloqueio após 5 erros, acesso por perfil, registro de auditoria de cada chamada e limite de 10 alterações por função a cada 3 h</td></tr>
-            <tr><th>Relatórios e avisos</th><td>Relatórios por curso, turma e aluno em CSV e PDF. Aviso de alto risco à coordenação pelo Telegram (opcional), sem repetir o aluno em 24 h</td></tr>
-            <tr><th>Modelos</th><td>Risco de evasão por regressão logística e tendência de nota e frequência por regressão linear, ambos com aprendizado supervisionado, testados em alunos que ficaram de fora do treino. A área Modelo explica passo a passo como o risco é decidido</td></tr>
+            <tr><th>Relatórios</th><td>Relatórios por curso, turma e aluno em CSV e PDF</td></tr>
+            <tr><th>Modelos</th><td>Risco de evasão por regressão logística e tendência de nota e frequência por regressão linear, ambos com aprendizado supervisionado, testados em alunos que ficaram de fora do treino. A aba <a href="#modelo">LLM</a> explica passo a passo como o risco é decidido</td></tr>
             <tr><th>LLM</th><td>qwen3:4b no próprio servidor, pelo Ollama. Só escreve o comentário da predição. Recebe números e o nível, sem nome, matrícula, endereço nem a chance de evasão, e o texto do feedback com e-mail, telefone, documentos, links, matrícula e o nome do aluno trocados por marcadores</td></tr>
             <tr><th>Repositório</th><td><a href="https://github.com/DiegoGDutra/Projeto-Espiada" rel="noopener">github.com/DiegoGDutra/Projeto-Espiada</a></td></tr>
           </table>
@@ -112,6 +114,94 @@
           <li>Fonte <strong>Poppins</strong>, de The Poppins Project Authors, sob a SIL Open Font License 1.1 (<a href="/static/design/OFL-Poppins.txt">licença</a>).</li>
           <li>Ícones <strong>Lucide</strong>, sob a licença ISC (<a href="/static/design/LICENSE-Lucide.txt">licença</a>).</li>
           <li><strong>Flask</strong>, sob a licença BSD-3-Clause.</li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- ===================== COMO O MODELO FUNCIONA ===================== -->
+    <div role="tabpanel" id="modelo" aria-labelledby="aba-modelo">
+      <h2>Como o modelo funciona</h2>
+      <section>
+        <p>O Espiada olha o histórico de cada aluno e estima a <strong>chance de ele abandonar o curso</strong>. Essa chance vira um nível de risco (baixo, médio ou alto) e aparece no Painel, no Monitoramento e na ficha do aluno. O objetivo é avisar cedo quem precisa de atenção. Quem decide o que fazer com o aviso são as pessoas da coordenação e os professores.</p>
+        <p class="aviso">Risco é uma <strong>probabilidade, não uma sentença</strong>. Um aluno com risco alto não vai necessariamente evadir, e um com risco baixo pode evadir. O nível serve para orientar a conversa, nunca para punir ou rotular.</p>
+      </section>
+
+      <section>
+        <h3>1. O que ele olha</h3>
+        <p>O histórico acadêmico de cada aluno vira 11 números:</p>
+        <ul>
+          <li>média de nota e de frequência, e a nota do semestre em curso</li>
+          <li>quantas reprovações ele tem e qual a parte das disciplinas em que reprovou</li>
+          <li>em que período do curso ele está</li>
+          <li>se a nota e a frequência vêm subindo ou caindo ao longo dos semestres, e quanto mudaram no último semestre</li>
+          <li>se já há histórico suficiente para tirar alguma conclusão</li>
+        </ul>
+        <p><strong>O que ele não olha:</strong> nome, matrícula, endereço, nem o perfil socioeconômico (trabalho, bolsa, escola, distância, internet). Esses dados aparecem só nas estatísticas da secretaria, para entender a evasão em grupo, e nunca entram na conta do risco de uma pessoa.</p>
+      </section>
+
+      <section>
+        <h3>2. Como ele pensa</h3>
+        <p>Cada um dos 11 números tem um <strong>peso</strong>. Os pesos foram aprendidos comparando milhares de alunos que evadiram com alunos que continuaram: o modelo descobriu quais sinais costumavam aparecer antes de uma evasão. Somando os sinais de um aluno, cada um com o seu peso, sai uma chance entre 0% e 100%.</p>
+        <ul>
+          <li><strong>Puxam a chance para cima:</strong> reprovações e nota caindo de um semestre para o outro.</li>
+          <li><strong>Puxam a chance para baixo:</strong> nota e frequência altas.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>3. Como a chance vira nível</h3>
+        <div class="tabela">
+          <table>
+            <tr><th>Nível</th><th>Quando</th><th>O que quer dizer</th></tr>
+            <tr><td class="nowrap"><strong>Baixo</strong></td><td>chance abaixo de 15%</td><td>perto ou abaixo do normal do curso, em que cerca de 13 em cada 100 alunos evadem</td></tr>
+            <tr><td class="nowrap"><strong>Médio</strong></td><td>de 15% a 29%</td><td>um pouco acima do normal, vale acompanhar</td></tr>
+            <tr><td class="nowrap"><strong>Alto</strong></td><td>30% ou mais</td><td>mais que o dobro do normal, pede atenção logo</td></tr>
+          </table>
+        </div>
+      </section>
+
+      <section>
+        <h3>4. Regras que valem acima do modelo</h3>
+        <p>Duas regras fixas têm a palavra final, qualquer que seja a chance calculada:</p>
+        <ul>
+          <li><strong>Frequência abaixo de 75%</strong> deixa o risco sempre alto, porque com essa frequência o aluno reprova por falta.</li>
+          <li><strong>Menos de 8 registros acadêmicos</strong> (como no 1º período) limita o risco a médio, porque há pouco histórico para concluir algo forte.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>5. Como ele foi testado</h3>
+        <p>Antes de ser usado, o modelo passa por uma prova. Os alunos são divididos em 5 partes. Em cada rodada, o modelo aprende com 4 partes e tenta dizer quem evadiu na parte que ficou de fora, que ele nunca viu. Depois de 5 rodadas, todos os alunos foram usados na prova, e o resultado é comparado com o que aconteceu de verdade. Usar todos deixa a margem de erro bem menor do que guardar só uma parte.</p>
+        <p>Uma versão nova só entra em uso se acertar <strong>melhor que as regras simples com folga</strong>, mesmo no pior caso da prova. Se nenhuma versão passar, o sistema usa só as regras: uma pontuação por frequência, nota e reprovações, cujos pesos a secretaria ajusta em Configurações.</p>
+      </section>
+
+      <section>
+        <h3>6. O papel da inteligência artificial de texto</h3>
+        <p>Uma inteligência artificial de texto (LLM), que roda no próprio servidor, escreve o <strong>comentário</strong> que explica o risco na ficha do aluno. Ela recebe só os números e o nível, sem nome, matrícula, endereço e sem a porcentagem de chance. Quando o modelo está em uso, ela apenas comenta e não muda o nível. Sem o modelo, ela pode mover o nível das regras em no máximo um passo, e as regras fixas continuam valendo acima dela.</p>
+      </section>
+
+      <section>
+        <h3>7. O que o sistema faz com o resultado</h3>
+        <ul>
+          <li><strong>Guarda tudo:</strong> cada cálculo vira uma linha nova no histórico do aluno. Nada é apagado ou sobrescrito.</li>
+          <li><strong>Mostra a quem pode ver:</strong> a secretaria vê todos os alunos, o professor só os das suas turmas e o aluno só a si mesmo. O aluno vê o próprio nível, mas não a porcentagem de chance.</li>
+          <li><strong>Aceita correção humana:</strong> a secretaria, ou o professor da turma, pode alterar o nível com uma justificativa escrita, que fica registrada. A alteração vale até o próximo cálculo pedido na ficha, e as regras fixas continuam acima dela.</li>
+          <li><strong>Recalcula em lote:</strong> a secretaria pode recalcular todos os alunos de uma vez quando chegam notas novas. Alterações manuais não são substituídas nesse recálculo.</li>
+        </ul>
+      </section>
+
+      <section>
+        <h3>8. Previsão de nota e frequência</h3>
+        <p>Um segundo modelo prevê a nota e a frequência do próximo semestre de cada aluno, com base nos semestres anteriores. Na prova, o último semestre concluído fica escondido, ele tenta adivinhar e depois a previsão é comparada com o que aconteceu. Ele só é usado se errar menos do que simplesmente repetir o semestre anterior. Caso contrário, a previsão repete o semestre anterior.</p>
+        <p>No gráfico de evolução, a secretaria vê também o semestre seguinte ao que está em andamento. Como o semestre atual ainda não acabou, o modelo primeiro prevê como ele vai terminar e, a partir disso, prevê o seguinte. Para conferir se esse caminho funciona, os dois últimos semestres de alunos que ele nunca viu ficam escondidos, ele prevê os dois em sequência e só depois a previsão é comparada com o que aconteceu. A tabela embaixo do gráfico mostra o resultado.</p>
+      </section>
+
+      <section>
+        <h3>9. Limites</h3>
+        <ul>
+          <li>O modelo aprende padrões do passado. Mudanças grandes no curso ou na vida do aluno podem não aparecer nos números.</li>
+          <li>Ele mostra o que costuma andar junto com a evasão, não a causa dela.</li>
+          <li>Todos os dados deste projeto são sintéticos. Com dados reais, o modelo seria treinado e testado de novo sobre o histórico da instituição antes de ser usado.</li>
         </ul>
       </section>
     </div>
@@ -233,7 +323,7 @@
       </section>
       <section>
         <h3>6. Compartilhamento</h3>
-        <p>Os dados não são vendidos nem compartilhados com terceiros. Ficam no servidor do próprio sistema. A única exceção é opcional: se a instituição ligar os avisos de alto risco, a matrícula e o período de quem está em risco alto, sem o nome, são enviados à coordenação pelo Telegram, um serviço externo.</p>
+        <p>Os dados não são vendidos nem compartilhados com terceiros. Ficam no servidor do próprio sistema.</p>
         <p>As estatísticas e os arquivos CSV trazem só resultados agregados, sem nome nem matrícula. O professor vê apenas os das próprias turmas. Grupos com menos de 5 alunos ficam de fora, para que um resultado agregado não permita identificar ninguém. Mesmo assim, esses arquivos não devem ser divulgados.</p>
         <p>A explicação da predição usa um modelo de linguagem (LLM), o <strong>qwen3:4b</strong>, rodando no próprio servidor pelo Ollama: nenhum dado é enviado para a nuvem. Ele recebe os indicadores acadêmicos, o resumo por semestre, os comentários do aluno (com e-mail, telefone, documentos, links, matrícula e o nome do aluno trocados por marcadores) e o nível definido pelo modelo estatístico, sem a chance de evasão e sem nome, matrícula ou endereço.</p>
         <p>A LLM foi usada apenas em <strong>testes locais</strong>. Os dados enviados a ela <strong>ainda não passaram por tratamento de acordo com a LGPD</strong>.</p>
@@ -245,7 +335,7 @@
           <li>Controle de acesso por perfil: cada usuário recebe só os alunos que pode ver.</li>
           <li>Acesso só por HTTPS: os dados e o cookie de sessão viajam criptografados. O cookie também é protegido contra leitura por scripts e contra uso a partir de outros sites.</li>
           <li>Nome e matrícula dos alunos ficam cifrados no banco de dados. A chave fica fora do banco, então uma cópia dele sozinha não revela quem é quem.</li>
-          <li>Bloqueio de 15 minutos após 5 senhas erradas seguidas.</li>
+          <li>Bloqueio de 15 minutos após 5 senhas erradas seguidas, contado por conta, de qualquer endereço, inclusive com várias tentativas ao mesmo tempo.</li>
           <li>Registro de auditoria de cada uso do sistema, consultado só pela secretaria, e limite de 10 alterações pela mesma função a cada 3 horas, por usuário.</li>
           <li>Notas e frequência não podem ser alteradas por nenhuma tela do sistema.</li>
         </ul>

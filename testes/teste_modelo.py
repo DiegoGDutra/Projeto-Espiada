@@ -33,9 +33,9 @@ ajuste = treino.ajustar(X, y)
 assert ajuste["coeficientes"][0] > 0, ajuste
 assert modelo_risco.probabilidade(ajuste, [90.0]) > 0.9 > 0.1 > modelo_risco.probabilidade(ajuste, [10.0])
 real = [i % 8 == 0 for i in range(1000)]
-tr, te = treino.dividir(real)
-assert not set(tr) & set(te) and len(tr) + len(te) == 1000 and sum(real[i] for i in te) == 25 and len(te) == 200
-assert (tr, te) == treino.dividir(real)  # mesma divisão a cada treino
+partes = treino.dobras(real)
+assert sorted(i for p in partes for i in p) == list(range(1000)) and [len(p) for p in partes] == [200] * 5
+assert [sum(real[i] for i in p) for p in partes] == [25] * 5 and partes == treino.dobras(real)  # mesma divisão a cada treino
 
 # as variáveis não podem vir do gabarito nem da resposta pronta do dataset (vazamento)
 codigo = inspect.getsource(modelo_risco).lower()
@@ -64,10 +64,13 @@ r1 = treino.treinar()
 m = r1["metricas"]
 # com estes dados o modelo ordena melhor que as regras e o IC 95% do ganho fica todo acima de zero: entra em uso
 assert r1["aprovado"] and r1["referencia"] == "regras" and modelo_risco.ativo()["id"] == r1["id"], m["ganho_auc"]
-assert (m["treino"]["alunos"], m["teste"]["alunos"]) == (3216, 804) and (m["treino"]["evasoes"], m["teste"]["evasoes"]) == (404, 101)
+# validação cruzada: os 4020 alunos são provados (cada um por um modelo que não o viu) e a versão aprende com todos
+assert m["teste"] == {"alunos": 4020, "evasoes": 505, "dobras": 5} and m["treino"] == {"alunos": 4020, "evasoes": 505}, m["teste"]
 assert 0 < m["ganho_auc"]["ic"][0] < m["ganho_auc"]["valor"] and m["modelo"]["auc"] > m["regras"]["auc"], m["ganho_auc"]
+assert m["ganho_auc"]["ic"][1] - m["ganho_auc"]["ic"][0] < 0.03, m["ganho_auc"]  # com todos na prova, a margem é estreita
+assert 0.75 < m["modelo"]["auc"] < 0.85 and m["modelo"]["auc_ic"][1] - m["modelo"]["auc_ic"][0] < 0.05, m["modelo"]
 assert m["brier"]["modelo"] < m["brier"]["taxa_geral"], m["brier"]  # melhor que prever a taxa geral para todos
-assert 0.7 < m["auc_validacao_cruzada"] < 0.9 and len(m["calibracao"]) == 5
+assert len(m["calibracao"]) == 5
 assert [g["previsto"] for g in m["calibracao"]] == sorted(g["previsto"] for g in m["calibracao"])
 
 r2 = treino.treinar()  # mesmos dados: não há ganho, então a versão em uso continua a mesma
@@ -163,16 +166,21 @@ for a in tendencia.ALVOS:
     assert d["aprovado"] and d["modelo"]["erro_medio"] < d["repetir_anterior"]["erro_medio"], d  # erra menos que repetir
     assert 0 < d["ganho"]["ic"][0] <= d["ganho"]["valor"] <= d["ganho"]["ic"][1], d["ganho"]
 assert all(p["semestre"] == "2026.1" for p in t["por_periodo"]) and sum(p["alunos"] for p in t["por_periodo"]) == t["alunos_teste"]
+# dois passos (semestre depois do que está em curso): dois semestres escondidos, previsto contra o real
+dp = tendencia.avaliar_dois_passos()
+assert dp["alunos"] == sum(len(historicos[m][1]) > 2 for m in i_te) > 300, dp
+for a in tendencia.ALVOS:
+    assert dp[a]["erro_medio"] < dp[a]["erro_repetir"] and abs(dp[a]["previsto"] - dp[a]["real"]) < 2, dp[a]
+px = tendencia.previsao_proximo()
+assert px["semestre"] == "2027.1" and sorted(px["por_periodo"]) == list(range(3, 9)), px  # sem quem conclui agora
+assert px["geral"]["alunos"] == sum(g["alunos"] for g in px["por_periodo"].values())
 
 r = api.get(f"/api/alunos/{api.get('/api/alunos').get_json()[0]['matricula']}")  # professor: a ficha traz a previsão
 assert r.status_code == 200 and "tendencia" in r.get_json()
-assert api.get("/api/estatisticas/tendencia").status_code == 403  # a visão de todos os alunos é só da secretaria
 api.post("/api/logout")
 entra("secretaria@simpa.test")
 com_historico = next(m for m, h in historicos.items() if len(h[1]) > 2)
 p = api.get(f"/api/alunos/{com_historico}").get_json()["tendencia"]
 assert p["semestre"] == "2026.2" and p["em_curso"] and p["nota"]["metodo"] == "modelo" and 0 <= p["nota"]["previsto"] <= 100, p
 assert p["nota"]["anterior"] == round(historicos[com_historico][1][-1]["nota"], 1), p
-r = api.get("/api/estatisticas/tendencia").get_json()
-assert "pesos" not in r["alvos"]["nota"] and [x["periodo"] for x in r["previsao_periodos"]] == list(range(2, 9)), r["previsao_periodos"]
 print("ok: treinamento do modelo funciona")

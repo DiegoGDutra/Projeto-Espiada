@@ -6,7 +6,8 @@
 	default_sni 127.0.0.1
 }
 
-localhost, 127.0.0.1 {
+# 192.168.1.10 é o IP do computador na rede Wi-Fi (acesso pelo celular). Se o roteador trocar o IP, troque aqui também
+localhost, 127.0.0.1, 192.168.1.10 {
 	tls internal
 	reverse_proxy web:5000
 }

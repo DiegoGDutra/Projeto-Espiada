@@ -161,25 +161,59 @@ def prever_aluno(matricula):
     return _previsao(historico[1], historico[2]) if historico and historico[1] else None
 
 
-def resumo():
-    """O que a aba Avaliação mostra: o acerto no semestre escondido (sem os pesos) e a previsão de cada período."""
-    av = avaliar()
-    alvos = {a: {c: v for c, v in d.items() if c != "pesos"} for a, d in av["alvos"].items()}
-    return av | {"alvos": alvos, "previsao_periodos": prever_periodos()}
+# ---------- semestre depois do que está em curso (gráfico de evolução da Estatística) ----------
+
+def _prever(av, alvo, feitos):
+    """Valor do semestre seguinte a `feitos`: pelo modelo, se aprovado, ou repetindo o semestre anterior."""
+    d = av["alvos"][alvo]
+    return prever_valor(d["pesos"], calcular_variaveis(feitos)) if d["aprovado"] else feitos[-1][alvo]
 
 
-def prever_periodos():
-    """Média prevista do próximo semestre de cada período (turma), com todos os alunos que têm histórico."""
-    grupos = {}
-    for periodo, feitos, em_curso in _historicos().values():
-        if feitos:
-            grupos.setdefault(periodo, []).append(_previsao(feitos, em_curso))
-    saida = []
-    for periodo in sorted(grupos):
-        itens = grupos[periodo]
-        linha = {"periodo": periodo, "alunos": len(itens), "semestre": itens[0]["semestre"]}
-        for a in ALVOS:
-            previsto, anterior = (sum(i[a][c] for i in itens) / len(itens) for c in ("previsto", "anterior"))
-            linha[a] = {"previsto": round(previsto, 1), "anterior": round(anterior, 1), "direcao": direcao(anterior, previsto)}
-        saida.append(linha)
+def _encadear(av, feitos, ordem):
+    """Prevê o semestre `ordem` e o junta ao histórico como se estivesse concluído, para dar o passo seguinte.
+    Reprovações desse semestre não dá para prever: repete as do anterior."""
+    return feitos + [{"ordem": ordem, "reprovacoes": feitos[-1]["reprovacoes"], **{a: _prever(av, a, feitos) for a in ALVOS}}]
+
+
+@functools.cache
+def avaliar_dois_passos():
+    """A prova da previsão em dois passos: dos alunos de teste, os DOIS últimos semestres concluídos ficam escondidos.
+    O modelo prevê o primeiro, usa essa previsão para prever o segundo e só então o segundo é comparado com o real."""
+    av, historicos = avaliar(), _historicos()
+    teste = sorted(m for m in dividir(historicos)[1] if len(historicos[m][1]) > 2)
+    saida = {"alunos": len(teste)}
+    for a in ALVOS:
+        previsto, real, repetir = [], [], []
+        for m in teste:
+            feitos = historicos[m][1]
+            previsto.append(_prever(av, a, _encadear(av, feitos[:-2], feitos[-2]["ordem"])))
+            real.append(feitos[-1][a])  # o gabarito: só é lido depois da previsão
+            repetir.append(feitos[-3][a])
+        n = len(teste) or 1
+        saida[a] = {"previsto": round(sum(previsto) / n, 1), "real": round(sum(real) / n, 1),
+                    "erro_medio": round(sum(abs(p - r) for p, r in zip(previsto, real)) / n, 1),
+                    "erro_repetir": round(sum(abs(p - r) for p, r in zip(repetir, real)) / n, 1)}
     return saida
+
+
+@functools.cache
+def previsao_proximo():
+    """Média prevista do semestre depois do que está em curso, no geral e pelo período em que o aluno vai estar.
+    Entram os alunos com semestre em curso, menos os do último período (concluem o curso agora). Dois passos: o
+    semestre em curso (só tem nota parcial, que não se compara com a final) e depois o seguinte."""
+    av, historicos = avaliar(), _historicos()
+    atual = max((h[2] for h in historicos.values() if h[2]), default=None)
+    if atual is None:
+        return None
+    ultimo = max(h[0] for h in historicos.values())
+    grupos = {}
+    for periodo, feitos, em_curso in historicos.values():
+        if em_curso == atual and feitos and periodo < ultimo:
+            proximo = _encadear(av, feitos, atual)
+            grupos.setdefault(periodo + 1, []).append({a: _prever(av, a, proximo) for a in ALVOS})
+
+    def media(itens):
+        return {"alunos": len(itens), **{a: round(sum(i[a] for i in itens) / len(itens), 1) for a in ALVOS}}
+    todos = [i for itens in grupos.values() for i in itens]
+    return {"semestre": semestre_rotulo(atual + 1), "geral": media(todos) if todos else None,
+            "por_periodo": {p: media(itens) for p, itens in grupos.items()}, "prova": avaliar_dois_passos()}

@@ -2,12 +2,14 @@
 
 Cobre rota sem login, injeção de SQL, sessão forjada, um perfil tentando fazer o que é de outro, campos a mais no
 corpo da requisição, script no texto do aluno, envio a partir de outro site, vazamento de senha, caminho para fora da
-pasta pública, erro interno que mostraria detalhes, fórmula em CSV e senha errada repetida.
+pasta pública, erro interno que mostraria detalhes, fórmula em CSV, senha errada repetida e muitas senhas ao mesmo
+tempo, de IPs diferentes, contra a mesma conta.
 Usa um esquema próprio do banco, recriado a cada execução.
 
 Rodar:  python testes/teste_seguranca.py
 """
 import sys
+import threading
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -177,5 +179,24 @@ for _ in range(5):
     chama("POST", "/api/login", {"login": "docente9@simpa.test", "senha": "Errada#123"}, 401)
 outro = Espiada.app.test_client()
 chama("POST", "/api/login", {"login": "docente9@simpa.test", "senha": SENHAS["professor@simpa.test"]}, 429, outro)
+
+# ---------- muitas senhas ao mesmo tempo, de IPs diferentes, contra a mesma conta ----------
+# as tentativas da mesma conta passam uma de cada vez (auth._travar): só 5 chegam a conferir a senha, o resto é barrado
+alvo, tentativas, largada = "docente8@simpa.test", 30, threading.Barrier(30)
+respostas = []
+def tentar(i):
+    cliente = Espiada.app.test_client()
+    largada.wait()  # todas saem juntas
+    r = cliente.post("/api/login", json={"login": alvo, "senha": f"Errada#{i}"}, environ_base={"REMOTE_ADDR": f"10.0.0.{i + 1}"})
+    respostas.append(r.status_code)
+grupo = [threading.Thread(target=tentar, args=(i,)) for i in range(tentativas)]
+for t in grupo:
+    t.start()
+for t in grupo:
+    t.join()
+assert sorted(respostas) == [401] * 5 + [429] * (tentativas - 5), sorted(respostas)
+chama("POST", "/api/login", {"login": alvo, "senha": SENHAS["professor@simpa.test"]}, 429, Espiada.app.test_client())
+ips = {l["ip"] for l in banco.consultar("SELECT ip FROM auditoria WHERE login = %s AND status = 401", alvo)}
+assert len(ips) == 5, ips  # as 5 que conferiram a senha vieram de IPs diferentes e mesmo assim contaram juntas
 
 print("ok: as tentativas de ataque foram recusadas")

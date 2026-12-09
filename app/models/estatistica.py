@@ -10,7 +10,7 @@ import functools
 import io
 import re
 
-from models import avaliacao, banco, inferencia, modelo_risco, predicao, treino
+from models import avaliacao, banco, inferencia, modelo_risco, predicao, tendencia, treino
 from models.banco import ErroModelo, consultar
 
 FAIXAS = 20                # histograma de 0 a 100 em faixas de 5 pontos
@@ -242,7 +242,25 @@ def painel(filtros, usuario):
             "aprovacao": {"disciplina": aprovacao("disciplina", filtros, usuario),
                           "semestre": aprovacao("semestre", filtros, usuario),
                           "turma": _ranking_turmas(filtros, usuario)},
-            "evolucao": evolucao(filtros, usuario)}
+            "evolucao": evolucao(da_evolucao(filtros), usuario) | {"previsao": previsao_evolucao(da_evolucao(filtros), usuario)}}
+
+
+def da_evolucao(filtros):
+    """A evolução mostra todos os semestres: os filtros de semestre e de turma (das outras sub-abas) não valem para
+    ela, porque cada turma existe em um semestre só e daria um ponto só."""
+    return {c: v for c, v in filtros.items() if c not in ("semestre", "turma")}
+
+
+def previsao_evolucao(filtros, usuario):
+    """Semestre previsto depois do que está em curso, para o gráfico de evolução. Só para a secretaria (usa todas as
+    disciplinas dos alunos, e o professor só agrega as próprias turmas) e só sem filtro ou com o de período."""
+    if usuario["perfil"] != "secretaria" or set(filtros) - {"periodo"}:
+        return None
+    p = tendencia.previsao_proximo()
+    grupo = p and (p["por_periodo"].get(filtros["periodo"]) if "periodo" in filtros else p["geral"])
+    if not grupo or grupo["alunos"] < GRUPO_MINIMO:
+        return None
+    return {"semestre": p["semestre"], **grupo, "prova": p["prova"]}
 
 
 # ---------- fatores ligados à evasão e comparação entre grupos (só secretaria) ----------
@@ -395,14 +413,15 @@ def _resumo_avaliacao(grupo, itens):
 
 
 def avaliacao_por_grupo():
-    """Modelo treinado por período e por turma do semestre em curso, só nos alunos separados para o teste."""
+    """Modelo treinado por período e por turma do semestre em curso, com a chance que cada aluno recebeu na validação
+    cruzada (de um modelo que não o viu)."""
     modelo = modelo_risco.ativo()
     if not modelo:
         return {"disponivel": False, "motivo": "Nenhum modelo treinado ainda."}
-    teste = treino.alunos_do_teste(modelo)
+    teste = treino.alunos_previstos_fora(modelo)
     if teste is None:
-        return {"disponivel": False, "motivo": "Os dados mudaram desde o treino, e não dá para garantir quais alunos "
-                                               "ficaram de fora dele. Treine o modelo de novo."}
+        return {"disponivel": False, "motivo": "Os dados mudaram desde o treino, e as rodadas da validação cruzada "
+                                               "não se repetem iguais. Treine o modelo de novo."}
     for item in teste:
         item["nivel"] = predicao.aplicar_regras_duras(item["aluno"], modelo_risco.nivel(item["chance"]))[0]
         item["pontos_regras"] = predicao.calcular_risco(item["aluno"])["score"]
@@ -446,7 +465,7 @@ def _tabela(nome, filtros, usuario):
                    "reprovacao_ic_sup": l["ic_reprovacao"] and l["ic_reprovacao"][1]}
                 for r in ("disciplina", "turma", "semestre") for l in aprovacao(r, filtros, usuario)]
     if nome == "evolucao":
-        return evolucao(filtros, usuario)["pontos"]
+        return evolucao(da_evolucao(filtros), usuario)["pontos"]
     analise = analise_evasao()
     if nome == "fatores":
         return [{"fator": f["nome"], "nivel": g["nivel"], "alunos": g["alunos"], "evasoes": g["evasoes"], "taxa": g["taxa"],

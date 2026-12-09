@@ -12,8 +12,8 @@ O Espiada é um sistema web que acompanha o desempenho dos alunos e aponta quem 
 ## O que o sistema faz
 
 - **Importação dos dados acadêmicos:** notas, frequência, endereço e perfil socioeconômico entram no banco só pelo importador (`scripts/importar.py`), a partir de um dataset sintético com 5000 alunos e 450 docentes de Engenharia de Software (2023-1 a 2026-2). Todo semestre tem alunos do 1º ao 8º período: 4020 estão no curso hoje e 980, que entraram de 2019-2 a 2022-2, já se formaram. Formados não aparecem na lista nem recebem predição, mas as notas deles continuam na estatística e no treino da tendência. Os 120 alunos originais foram ampliados por `scripts/ampliar_dados.py`, na proporção de 18 docentes a cada 200 alunos. Nenhum registro é de uma pessoa real, e nenhuma tela permite editar nota ou frequência.
-- **Navegação:** as áreas ficam na faixa lateral (Início, Estatística, Modelo, Acadêmico e Config.) e as sub-abas de cada uma, no menu ao lado. Cada sub-aba tem endereço próprio, então Voltar e F5 funcionam, e toda troca de tela esmaece o conteúdo. No celular, as áreas vão para a barra inferior e as sub-abas, para o topo da página. Cada perfil vê só as áreas que pode usar. Há modo escuro e uma busca de aluno no topo.
-- **Painel geral:** cards com o total de alunos e quantos estão em risco alto, médio e baixo, a lista dos alunos em risco crítico e seis tipos de gráfico, escolhidos em pílulas acima do gráfico: barras (% de alto risco por período), barras empilhadas (alto, médio e baixo por período), rosca (distribuição geral), radar (risco alto e médio por período) e histogramas da frequência e da nota média dos alunos, com a linha do corte (75% de frequência força risco alto, nota abaixo de 60 soma pontos) e quantos ficam abaixo dele. Também mostra média, mediana, desvio padrão e quartis de nota e frequência. O filtro por período vale para o painel inteiro. Os gráficos são desenhados à mão em CSS e SVG, sem biblioteca.
+- **Navegação:** as áreas ficam na faixa lateral (Início, Estatística, Acadêmico e Config.) e as sub-abas de cada uma, no menu ao lado. Cada sub-aba tem endereço próprio, então Voltar e F5 funcionam, e toda troca de tela esmaece o conteúdo. No celular, as áreas vão para a barra inferior e as sub-abas, para o topo da página. Cada perfil vê só as áreas que pode usar. Há modo escuro e uma busca de aluno no topo.
+- **Painel geral:** cards com o total de alunos e quantos estão em risco alto, médio e baixo, a lista dos alunos em risco crítico e seis tipos de gráfico, escolhidos em pílulas acima do gráfico: colunas (% de alto risco por período, com a média geral tracejada), barras de 100% (alto, médio e baixo por período, com a parte de cada nível escrita no bloco), rosca (distribuição geral, com quantidade e parte na legenda), radar (risco alto e médio por período) e histogramas da frequência e da nota média dos alunos, com a linha do corte (75% de frequência força risco alto, nota abaixo de 60 soma pontos) e quantos ficam abaixo dele. Também mostra média, mediana, desvio padrão e quartis de nota e frequência. O filtro por período vale para o painel inteiro. Os gráficos são desenhados à mão em CSS e SVG, sem biblioteca.
 - **Monitoramento:** tabela com todos os alunos visíveis, com período, frequência, nota, reprovações e risco. Tem busca por nome, filtros por período e por nível de risco e mostra 50 alunos por página. Clicar no aluno abre a ficha dele numa gaveta lateral (no celular, ela sobe de baixo).
 - **Ficha do aluno:** notas e frequência de cada disciplina, separadas por semestre, a evolução com a tendência e o histórico de predições de risco.
 - **Predição de risco:** o professor ou a secretaria busca um aluno pelo nome ou pela matrícula e gera a classificação. O modelo treinado calcula a chance de evasão, que aparece junto do nível (por exemplo, "Risco alto (62%)"), as regras duras têm a palavra final e uma LLM local escreve o comentário. A tela também mostra os fatores e os ajustes das regras duras. O aluno vê o próprio nível, mas não a porcentagem, nem pelo comentário da LLM. A seção [Como o risco é calculado](#como-o-risco-é-calculado) explica cada passo.
@@ -21,9 +21,9 @@ O Espiada é um sistema web que acompanha o desempenho dos alunos e aponta quem 
 - **Histórico que não se perde:** cada predição vira uma linha nova no banco. Nada é sobrescrito, então dá para ver como o risco de um aluno mudou ao longo do tempo.
 - **Perfis de acesso:** o aluno vê só o próprio desempenho. O professor vê só os alunos que passaram pelas turmas dele. A secretaria vê todos e cadastra usuários. Qualquer tentativa fora disso é negada e registrada na auditoria.
 - **Feedback do aluno:** na sub-aba Feedback, o aluno avalia o curso ou a instituição (nota de 1 a 5 e comentário opcional) e vê a lista dos feedbacks que já enviou. O professor e a secretaria veem os feedbacks na ficha do aluno. Avaliação 1 ou 2 conta como reclamação no cálculo de risco.
-- **Área Modelo (secretaria):** a sub-aba Como decide explica em 7 passos como o modelo calcula o risco (o que ele olha, a regressão logística, os cortes de nível, as regras duras, como a versão em uso foi testada, o papel da LLM e o histórico), com os números do modelo em uso. A sub-aba Tendência mostra a previsão de nota e frequência. As medidas de acerto (matriz de confusão, precisão, revocação, F1, curva ROC, IC 95%, acerto por período e turma e a comparação entre regras e LLM) seguem calculadas pela API (`GET /api/avaliacao`) e pelos testes. A seção [Avaliação do modelo de risco](#avaliação-do-modelo-de-risco) explica as regras.
-- **Tendência:** a ficha do aluno mostra a nota e a frequência previstas para o próximo semestre, e a sub-aba Tendência da área Modelo mostra a previsão de cada período e quanto ela acerta num semestre escondido. A seção [Tendência de nota e frequência](#tendência-de-nota-e-frequência) explica como.
-- **Estatística:** medidas descritivas, histogramas, boxplots, aprovação e reprovação, evolução por semestre e exportação em CSV, com filtros por período, semestre, disciplina e turma, divididos nas sub-abas Resumo, Desempenho e Evolução. A variável e o agrupamento do boxplot e o recorte da aprovação são escolhidos em pílulas. O professor vê só as próprias turmas. A secretaria também vê os fatores ligados à evasão e a comparação entre grupos, mostrada em um cartão por fator, com as duas médias, a diferença e o IC 95% num eixo centrado no zero e uma frase com o resultado. A seção [Estatística](#estatística) explica cada cálculo.
+- **Modelo:** não tem mais área própria (saiu em 09/12/2026). A explicação de como o modelo decide o risco fica na aba LLM da página Sobre, e a previsão de nota e frequência aparece no gráfico de Estatística > Evolução e na ficha do aluno. As medidas de acerto (matriz de confusão, precisão, revocação, F1, curva ROC, IC 95%, acerto por período e turma e a comparação entre regras e LLM) seguem calculadas pela API (`GET /api/avaliacao`) e pelos testes. A seção [Avaliação do modelo de risco](#avaliação-do-modelo-de-risco) explica as regras.
+- **Tendência:** a ficha do aluno mostra a nota e a frequência previstas para o próximo semestre, e o gráfico de Estatística > Evolução mostra o semestre seguinte previsto, com quanto a previsão acerta num teste com semestres escondidos. A seção [Tendência de nota e frequência](#tendência-de-nota-e-frequência) explica como.
+- **Estatística:** medidas descritivas, histogramas, boxplots, aprovação e reprovação, evolução por semestre e exportação em CSV, com filtros por período, semestre e turma (menos na Evolução, que mostra sempre todos os semestres: cada turma existe em um semestre só) e disciplina, divididos nas sub-abas Resumo, Desempenho e Evolução. A variável e o agrupamento do boxplot e o recorte da aprovação são escolhidos em pílulas. O professor vê só as próprias turmas. A secretaria também vê os fatores ligados à evasão e a comparação entre grupos, mostrada numa tabela com as duas médias, um selo ("Faz diferença" ou "Sem diferença clara") e uma frase. As telas evitam termos estatísticos: os números completos dos testes (valores-p, intervalos de confiança, tamanho de efeito) saem no CSV de cada painel. A seção [Estatística](#estatística) explica cada cálculo.
 - **Turmas:** a sub-aba Turmas lista as turmas com disciplina, docente, semestre, turno, modalidade e vagas, com busca, filtro por semestre e 50 por página. Clicar no código da turma mostra os alunos dela, com nota, frequência, situação e risco, do maior risco para o menor. Clicar no aluno abre a ficha. O professor vê só as próprias turmas.
 - **Cadastro de usuários:** a secretaria cadastra aluno, professor ou secretaria pela área Config.
 - **Perfis de acesso:** na área Config., sub-aba Usuários, a secretaria busca usuários por e-mail, nome ou perfil, vê o que cada perfil pode ver e desativa ou reativa um acesso. Desativar não apaga nada: a pessoa só deixa de entrar, e quem estava logado cai na próxima ação. Ninguém desativa a si mesmo.
@@ -31,7 +31,6 @@ O Espiada é um sistema web que acompanha o desempenho dos alunos e aponta quem 
 - **Auditoria e limite de chamadas:** toda chamada à API fica gravada na tabela `auditoria` (quem, o quê, quando, resultado e IP), inclusive login errado e acesso negado. Nas alterações, guarda também o que foi enviado, sem a senha, e o valor que foi substituído (os pesos antigos, ou o nível de risco antes de uma predição ou alteração manual). A secretaria consulta o registro na área Config., sub-aba Auditoria. Cada usuário faz no máximo 10 alterações pela mesma função a cada 3 h. A seguinte é recusada com o tempo de espera. Consultas e login ficam fora desse limite (o login tem o bloqueio próprio por senha errada, também contado na tabela `auditoria`, então ele continua depois de reiniciar o servidor).
 - **Relatórios:** na sub-aba Relatórios, o professor e a secretaria geram o relatório do curso (todos os alunos que acompanham, com indicadores e risco), de uma turma (notas, frequência, situação e risco de cada aluno, o professor só vê as próprias turmas) ou de um aluno. Cada um pode ser baixado em CSV, que abre direto no Excel, ou impresso e salvo em PDF pelo próprio navegador. A situação aparece em palavras ("Em curso", "Reprovado por nota"), nunca o código do banco, e prova ou projeto sem nota aparece como "Não realizado", também na ficha do aluno. O aluno baixa o próprio relatório de desempenho na sub-aba Relatório, com o nível de risco e sem a porcentagem.
 - **Pesos das regras:** a secretaria muda o peso de cada regra de risco, de 0 a 5, na área Config. Os cortes de nível e as regras duras não mudam. Com modelo treinado, o risco mostrado continua vindo dele. Os pesos valem para o cálculo por regras.
-- **Aviso de alto risco:** com um bot do Telegram configurado, a coordenação recebe um aviso a cada predição em risco alto (o recálculo em lote manda um aviso só, no fim), sem repetir o mesmo aluno em 24 h. A seção [Avisos pelo Telegram](#avisos-pelo-telegram) explica como ligar.
 
 ## Como o risco é calculado
 
@@ -71,7 +70,7 @@ A temperatura é 0 e a semente é fixa, então a mesma entrada dá a mesma respo
 
 ## Avaliação do modelo de risco
 
-A área **Modelo** (só a secretaria) tem duas sub-abas. **Como decide** explica passo a passo o que o modelo olha, como calcula a chance, como a chance vira nível, as regras duras, como a versão em uso foi testada (números vindos de `GET /api/avaliacao`) e o papel da LLM. **Tendência** mostra a previsão de nota e frequência. As medidas descritas nesta seção (matriz de confusão, ROC, avaliação por grupo, LLM x regras) continuam calculadas pela API e pelos testes, mas saíram da tela em 08/12/2026 para deixar a área mais simples na apresentação. A avaliação compara o risco previsto com o que de fato aconteceu. A tabela `desfechos_alunos` é o gabarito: diz quem evadiu na janela de 12 meses (505 dos 4020 alunos no curso, 12,6%, formados não têm desfecho). O código fica em `app/models/avaliacao.py`, e o gabarito só é lido ali, para medir o acerto e servir de resposta no treinamento. Ele nunca é variável de entrada do cálculo do risco.
+A área **Modelo** (só a secretaria) tem só a sub-aba **Tendência**, com a previsão de nota e frequência. A explicação passo a passo de como o modelo decide o risco saiu dali em 09/12/2026 e fica na aba LLM da página Sobre (`/sobre.html#modelo`). As medidas descritas nesta seção (matriz de confusão, ROC, avaliação por grupo, LLM x regras) continuam calculadas pela API e pelos testes, mas saíram da tela em 08/12/2026 para deixar a área mais simples na apresentação. A avaliação compara o risco previsto com o que de fato aconteceu. A tabela `desfechos_alunos` é o gabarito: diz quem evadiu na janela de 12 meses (505 dos 4020 alunos no curso, 12,6%, formados não têm desfecho). O código fica em `app/models/avaliacao.py`, e o gabarito só é lido ali, para medir o acerto e servir de resposta no treinamento. Ele nunca é variável de entrada do cálculo do risco.
 
 **As regras da avaliação**
 
@@ -118,18 +117,25 @@ flask --app app/Espiada.py treinar-modelo
 ```
 
 1. **Variáveis.** Nota e frequência médias, nota do semestre atual, taxa e quantidade de reprovações, período e tendência (inclinação de nota e frequência por semestre, queda de nota e mudança no último semestre). Não entram nome, matrícula, gênero, renda, endereço, `indicadores_risco` nem o próprio gabarito.
-2. **Divisão.** 80% dos alunos treinam e 20% ficam guardados para o teste, com a mesma proporção de evasão nos dois grupos.
-3. **Ajuste.** O modelo aprende os pesos nos 3216 alunos de treino. A validação cruzada de 5 dobras confere se o resultado é estável.
-4. **Teste.** O modelo prevê os 804 alunos que nunca viu, e a previsão é comparada com o que aconteceu.
-5. **Aprovação.** A nova versão só entra em uso se o ganho de AUC sobre a referência (as regras ou o modelo atual) for positivo em todo o intervalo de confiança de 95%. Toda tentativa fica guardada na tabela `modelo_risco`.
+2. **Prova por validação cruzada (desde 09/12/2026).** Os alunos são divididos em 5 partes, com a mesma proporção de evasão em todas. Em 5 rodadas, o modelo aprende com 4 partes e prevê a que ficou de fora. Assim cada um dos 4020 alunos (505 evasões) recebe uma chance de um modelo que não o viu, e a prova usa todos, em vez de só 20%.
+3. **Versão guardada.** Depois da prova, o modelo aprende com todos os alunos, e são esses pesos que vão para uso. A prova mediu a receita com 80% dos alunos em cada rodada, então o número tende a ser um pouco pessimista, o que é seguro.
+4. **Aprovação.** A nova versão só entra em uso se o ganho de AUC sobre a referência (as regras ou o modelo em uso) for positivo em todo o intervalo de confiança de 95% (bootstrap pareado). Quando a referência é um modelo que aprendeu com todos os alunos, ele já os viu, e a comparação o favorece: a troca é cautelosa e só acontece com ganho claro (por exemplo, com dados novos). Toda tentativa fica guardada na tabela `modelo_risco`.
+5. **Avaliação por período e por turma.** Usa a chance que cada aluno recebeu na validação cruzada (`treino.alunos_previstos_fora()`), então todos os alunos entram, e todos os 8 períodos têm evasões suficientes para medir o acerto.
 
-**Resultado do treino (804 alunos de teste, 101 evasões): aprovado**
+**Por que a troca.** Na prova separada antiga, só 20% dos alunos (804, com 101 evasões) mediam o acerto, e a margem de erro ficava larga. Com todos na prova, ela caiu cerca de 60%:
 
-O modelo ordena melhor que as regras (AUC 0,787 contra 0,756, validação cruzada 0,796), e o ganho de 0,031 tem IC 95% de 0,007 a 0,057. Como o intervalo fica todo acima de zero, a versão entra em uso. Com os pesos antigos das regras, a versão 1 não tinha sido aprovada (ganho de 0,027, IC 95% de −0,006 a 0,067). As regras novas ficaram mais parecidas com o modelo, e por isso a diferença entre os dois varia menos de uma amostra para outra e o intervalo ficou mais estreito. A porcentagem é calibrada: no grupo de maior risco do teste, o modelo previu 39,1% de evasão e 37,9% evadiram. Com os dados anteriores (5000 alunos ativos, 1000 de teste) o ganho era de 0,042 (IC 0,007 a 0,079) e a versão era aprovada. Com menos alunos de teste o intervalo ficou mais largo.
+| Prova | Alunos (evasões) | AUC do modelo (IC 95%) | AUC das regras (IC 95%) | Ganho do modelo (IC 95%) |
+|---|---|---|---|---|
+| Separada, 20% (até a versão 2) | 804 (101) | 0,787 (0,733 a 0,842) | 0,756 (0,703 a 0,809) | 0,031 (0,007 a 0,057) |
+| Validação cruzada, todos | 4020 (505) | 0,797 (0,775 a 0,818) | 0,772 (0,750 a 0,794) | 0,025 (0,015 a 0,034) |
+
+Para conferir se o IC 95% acerta, a prova separada foi repetida com 200 sorteios diferentes de alunos: a faixa conteve o valor da validação cruzada em 95,5% das vezes para o modelo, 96,5% para as regras e 96% para o ganho, perto dos 95% prometidos.
+
+**Versão em uso.** A versão 2 foi aprovada em 08/12/2026 pela prova separada (ganho de 0,031 sobre as regras, IC 95% de 0,007 a 0,057). A porcentagem é calibrada: no grupo de maior risco do teste, o modelo previu 39,1% de evasão e 37,9% evadiram. A versão 3, a primeira pela validação cruzada, ganhou das regras (0,025, IC 0,015 a 0,034), mas não da versão 2 (−0,004, IC −0,007 a −0,001): a versão 2 já tinha visto 80% desses alunos, e por isso levava vantagem na comparação. As duas usam a mesma receita, e a 3 aprendeu com todos os alunos, então o grupo decidiu ativá-la manualmente em 09/12/2026 (`UPDATE modelo_risco SET aprovado = true WHERE modelo_id = 3`). **A versão 3 está em uso desde então.**
 
 ## Tendência de nota e frequência
 
-Além do risco, o sistema prevê a **média de nota e de frequência do próximo semestre** de cada aluno (na ficha) e de cada período (na área Modelo). O código fica em `app/models/tendencia.py`, e o treino é feito sozinho na primeira vez que a previsão é pedida.
+Além do risco, o sistema prevê a **média de nota e de frequência do próximo semestre** de cada aluno (na ficha) e do curso ou de um período (no gráfico de Estatística > Evolução). O código fica em `app/models/tendencia.py`, e o treino é feito sozinho na primeira vez que a previsão é pedida.
 
 1. **Modelo.** Uma regressão linear com regularização (ridge), escrita sem biblioteca nova, uma para a nota e outra para a frequência. É aprendizado supervisionado: cada exemplo é o histórico do aluno até um semestre, e a resposta certa é a média do semestre seguinte.
 2. **Variáveis.** Média do último semestre, média de todos os semestres, inclinação da reta (de nota e de frequência), reprovações do último semestre e quantidade de semestres. Só entram semestres concluídos, porque nota parcial não se compara com a final. Não entram nome, matrícula, perfil socioeconômico, `indicadores_risco` nem `desfechos_alunos`.
@@ -146,6 +152,10 @@ Além do risco, o sistema prevê a **média de nota e de frequência do próximo
 | Seguir a reta dos semestres | 3,89 | 71,5% | 43,6% | 2,80 |
 
 O modelo erra 0,75 ponto a menos na nota (IC 95%: 0,54 a 0,94) e 0,25 a menos na frequência (IC 95%: 0,15 a 0,35), então é ele que faz a previsão. Na média de cada período, a nota prevista ficou a até 3 pontos da real. O modelo tende a puxar as previsões para a média geral: quem foi muito bem no último semestre costuma aparecer com uma leve queda prevista, e quem foi mal, com uma leve alta. Com dados reais, a mesma comparação seria feita sobre o histórico da instituição.
+
+**O semestre depois do que está em curso (gráfico de evolução).** Na Estatística > Evolução, a secretaria vê, depois do semestre em curso (2026.2, ainda com notas parciais), um ponto a mais com a previsão de 2027.1. Como 2026.2 ainda não terminou, a previsão anda dois passos: o modelo prevê o fim de 2026.2, junta essa previsão ao histórico como se o semestre estivesse concluído (as reprovações repetem as do semestre anterior) e prevê 2027.1. O ponto é a média dos alunos que seguem no curso e já têm um semestre concluído. Quem está no último período (conclui o curso agora) fica de fora, e com o filtro de período entra quem vai estar naquele período em 2027.1. Só aparece sem filtro ou com o de período, para grupos de pelo menos 5 alunos, e não aparece para o professor (usa todas as disciplinas dos alunos).
+
+A prova é a mesma ideia do gabarito escondido, com dois semestres: dos alunos de teste, os dois últimos semestres concluídos ficam escondidos, o modelo prevê o primeiro, usa essa previsão para prever o segundo e só depois o segundo é comparado com o real (`tendencia.avaliar_dois_passos()`). Resultado nos 614 alunos de teste: nota prevista 67,3 na média contra 67,5 real, erro médio de 3,7 pontos por aluno (repetir o semestre daria 4,8), e frequência prevista 86,4% contra 86,6%, erro médio de 2,0 (repetir daria 2,4). A tela mostra essa tabela embaixo do gráfico, com o título "Previsões".
 
 ## Estatística
 
@@ -222,13 +232,17 @@ Os testes são `teste_banco.py`, `teste_api.py`, `teste_llm.py`, `teste_modelo.p
 
 **Teste de carga.** O `teste_carga.py` monta o esquema `teste_carga` com os 5000 alunos (4020 no curso) e treina o modelo (com os dados atuais ele é aprovado, então o risco vem dele), sobe o mesmo servidor do container (Waitress, 8 threads, auditoria ligada) num processo à parte e faz 50 usuários (25 da secretaria e 25 professores) entrarem ao mesmo tempo e abrirem, em 3 rodadas, a lista de alunos com o risco, as medidas do Painel, as turmas e a ficha de um aluno. A meta (RNF04) é 95% das respostas de cada tela abaixo de 2 s. Resultado em 08/12/2026, num computador comum e com o modelo em uso: 650 respostas em cerca de 10 s, com p95 de 1,45 s na lista de alunos e 1,4 s nas medidas (as telas mais pesadas), 0,6 s nas turmas e 0,7 s na ficha. Dá para mudar o número de usuários e de rodadas: `python testes/teste_carga.py 100 5`.
 
-**HTTPS.** O container `https-espiada` (Caddy) fica na frente da aplicação: atende `https://localhost` e `https://127.0.0.1`, redireciona `http://` para `https://` e repassa para a aplicação, que não fica mais aberta na porta 5000. O certificado é emitido por uma autoridade criada no próprio computador, guardada no volume `espiada_https`, sem domínio e sem internet. O cookie de login só viaja por HTTPS, e a auditoria grava o IP de quem acessou, repassado pelo proxy. Para o navegador parar de avisar, instale a autoridade no Windows uma vez:
+**HTTPS.** O container `https-espiada` (Caddy) fica na frente da aplicação: atende `https://localhost`, `https://127.0.0.1` e o IP do computador na rede local, redireciona `http://` para `https://` e repassa para a aplicação, que não fica mais aberta na porta 5000. O certificado é emitido por uma autoridade criada no próprio computador, guardada no volume `espiada_https`, sem domínio e sem internet. O cookie de login só viaja por HTTPS, e a auditoria grava o IP de quem acessou, repassado pelo proxy. No Docker Desktop do Windows, esse IP sai sempre como o gateway da rede do Docker (por exemplo, `172.19.0.1`): o Docker Desktop recebe a conexão no Windows e abre outra até o container, então o Caddy nunca vê o IP real, e o celular e o computador aparecem iguais na auditoria. A aplicação repassa o IP corretamente, e num servidor Linux, com o Docker comum, o IP real chega sem mudar nada. O bloqueio de login não depende do IP, porque conta os erros por conta. Para o navegador parar de avisar, instale a autoridade no Windows uma vez:
 
 ```
 docker compose cp https:/data/caddy/pki/authorities/local/root.crt espiada-raiz.crt
 ```
 
-Depois, abra o arquivo `espiada-raiz.crt`, clique em **Instalar Certificado**, escolha **Máquina Local** e a pasta **Autoridades de Certificação Raiz Confiáveis**, e reabra o navegador. Se as portas 80 ou 443 já estiverem em uso no computador, troque-as em `ports` do serviço `https` no `docker-compose.yml`. Num servidor de verdade, com um domínio, basta trocar `localhost, 127.0.0.1` pelo domínio no `https/Caddyfile` e tirar o `tls internal`: o Caddy pede sozinho um certificado público.
+Depois, abra o arquivo `espiada-raiz.crt`, clique em **Instalar Certificado**, escolha **Máquina Local** e a pasta **Autoridades de Certificação Raiz Confiáveis**, e reabra o navegador.
+
+**Acesso pelo celular.** As portas 80 e 443 do proxy ficam abertas para a rede local (o banco continua só no próprio computador). Com o celular no mesmo Wi-Fi, abra `https://192.168.1.10` (o IP do computador na rede, que aparece no `ipconfig`). Se o roteador trocar esse IP, troque-o também no `https/Caddyfile` e rode `docker compose up -d` de novo. Para o celular não avisar do certificado, mande para ele o mesmo `espiada-raiz.crt` e instale como certificado de autoridade (no Android, em Segurança, Instalar certificado; no iPhone, instale o perfil e depois ative a confiança em Ajustes, Geral, Sobre, Confiança de Certificados). Se não abrir, libere a porta 443 no firewall do Windows para a rede privada. Qualquer aparelho da mesma rede alcança a tela de login, então use só em rede confiável ou troque as senhas padrão. Para voltar a aceitar só o próprio computador, ponha `127.0.0.1:` na frente das portas em `ports` do serviço `https`.
+
+Se as portas 80 ou 443 já estiverem em uso no computador, troque-as em `ports` do serviço `https` no `docker-compose.yml`. Num servidor de verdade, com um domínio, basta trocar `localhost, 127.0.0.1` pelo domínio no `https/Caddyfile` e tirar o `tls internal`: o Caddy pede sozinho um certificado público.
 
 **A LLM.** Sem ela, a predição sai normalmente, só que sem o comentário. O `docker compose up` também sobe o Ollama no container `ollama-espiada`, que baixa o modelo do `.env` (ou o `qwen3:4b`, sem ele) sozinho na primeira subida e o guarda no volume `espiada_modelos`. São cerca de 6 GB baixados uma vez só, e no Docker do Windows uma placa AMD não é aproveitada, então a LLM roda no processador. O container não abre porta no computador: só a aplicação fala com ele, pela rede interna do Docker. Para acompanhar o download do modelo:
 
@@ -268,7 +282,7 @@ Os demais alunos no curso e os docentes também ganham login, com a senha padrã
 
 Essas senhas existem apenas para facilitar os testes. Outros usuários são cadastrados pelo terminal, com `docker compose exec web flask --app app/Espiada.py criar-usuario fulano@exemplo.com professor "Fulano" --vinculo 2`, pela rota `POST /api/usuarios` ou pela área Config. (só secretaria).
 
-A senha precisa ter 8 ou mais caracteres, com maiúscula, minúscula, número e caractere especial, e fica guardada no banco apenas como hash. Depois de 5 senhas erradas seguidas, o login fica bloqueado por 15 minutos.
+A senha precisa ter 8 ou mais caracteres, com maiúscula, minúscula, número e caractere especial, e fica guardada no banco apenas como hash. Depois de 5 senhas erradas seguidas, o login fica bloqueado por 15 minutos. O bloqueio é da conta, venha a tentativa de qualquer IP ou navegador. Tentativas feitas ao mesmo tempo também entram na conta: o limite soma as erradas já gravadas e as que ainda estão em andamento, e quem passa dele recebe a recusa na hora, sem ficar esperando numa fila (`_reservar()` em `controllers/auth.py`). Antes disso, 30 senhas mandadas no mesmo instante, de 30 IPs diferentes, eram todas conferidas. Agora só 5 são, e `teste_seguranca.py` confere isso. O mesmo vale para o código de verificação, o pedido de código e a troca de senha pelo e-mail.
 
 **Verificação em duas etapas (MFA) por e-mail.** Vale só para quem tem um **e-mail de verificação** cadastrado (campo opcional no cadastro de usuário, ou na coluna "Verificação por e-mail" da lista de usuários, área Config., `PUT /api/usuarios/<login>/email_mfa`, só secretaria). Quem não tem entra só com a senha, como os logins de teste. Com o e-mail cadastrado, a senha certa responde 202 e manda um código de 6 dígitos para esse e-mail. A tela mostra 6 casas animadas (no estilo do Code Slots do React Bits, feitas em JS puro), aceita colar o código e envia sozinha ao completar. O código vale 10 minutos e 5 tentativas, no banco fica só o hash dele (tabela `codigo_mfa`), nunca entra na auditoria, e códigos errados contam para o mesmo bloqueio das senhas erradas. O envio usa SMTP (`SMTP_HOST`, `SMTP_PORTA`, `SMTP_USUARIO`, `SMTP_SENHA` e `SMTP_REMETENTE` no `.env`. No Gmail, uma senha de app). Sem `SMTP_HOST`, o código aparece só no log do servidor (`docker compose logs web`), o que serve apenas para desenvolvimento. O código fica em `app/models/mfa.py`. A sessão fica num cookie assinado e protegido (`HttpOnly`, `SameSite=Strict`). Em uso real, defina a variável de ambiente `SECRET_KEY`. Sem ela, o servidor gera uma chave nova a cada vez que sobe e todo mundo precisa entrar de novo.
 
@@ -284,7 +298,7 @@ A política de privacidade descreve os dados coletados, a finalidade, a base leg
 
 ## Termos de uso e créditos
 
-A mesma página `/sobre.html` tem as abas Sobre e Equipe, com a ficha técnica do projeto e os autores. Os Termos de Uso deixam claro que o nível de risco é um **apoio à decisão**, não uma conclusão sobre o aluno, e que qualquer ação deve ser avaliada por uma pessoa.
+A mesma página `/sobre.html` tem as abas Sobre e Equipe, com a ficha técnica do projeto e os autores, e a aba LLM (`/sobre.html#modelo`), que explica sem termos técnicos o que o modelo olha, como calcula a chance, como ela vira nível, as regras que valem acima dele, como ele foi testado, o papel da LLM, o que o sistema faz com o resultado e os limites. Os Termos de Uso deixam claro que o nível de risco é um **apoio à decisão**, não uma conclusão sobre o aluno, e que qualquer ação deve ser avaliada por uma pessoa.
 
 O código e o conteúdo do Espiada pertencem aos autores. Os componentes de terceiros seguem as próprias licenças: a fonte Poppins, sob a SIL Open Font License 1.1 (`app/static/design/OFL-Poppins.txt`), os ícones Lucide, sob a licença ISC (`app/static/design/LICENSE-Lucide.txt`), e o Flask, sob a licença BSD-3-Clause.
 
@@ -297,7 +311,7 @@ Projeto-Espiada/
 ├── https/Caddyfile                  # configuração do proxy HTTPS (Caddy)
 ├── Dockerfile                       # imagem da aplicação
 ├── .dockerignore                    # lista do que pode entrar na imagem
-├── .env.example                     # modelo do .env (chaves, senha do banco, LLM e Telegram)
+├── .env.example                     # modelo do .env (chaves, senha do banco, LLM e e-mail)
 ├── design.md                        # regras de design para os devs
 ├── roadmap.md                       # andamento de cada funcionalidade
 ├── dados/                           # dataset sintético em CSV e o dicionário das colunas
@@ -333,7 +347,6 @@ Projeto-Espiada/
     │   ├── estatistica.py           # medidas, distribuições, aprovação, evolução, fatores e CSV
     │   ├── inferencia.py            # testes estatísticos (qui-quadrado, Welch, Mann-Whitney, Holm, McNemar)
     │   ├── relatorio.py             # relatórios por curso, turma e aluno
-    │   ├── notificacao.py           # aviso de alto risco pelo Telegram, sem repetir o aluno em 24 h
     │   ├── auditoria.py             # registro de cada chamada à API e limite de 10 alterações a cada 3 h
     │   ├── instituicao.py           # dados institucionais mostrados na página Sobre
     │   └── feedback.py              # comentários do aluno
@@ -352,7 +365,7 @@ Projeto-Espiada/
     │   ├── login.html               # login, código de verificação e troca de senha esquecida
     │   ├── 404.html                 # endereço não encontrado (fora de /api/; a API responde 404 em JSON)
     │   ├── interface.html           # todas as áreas do sistema, com as sub-abas na lista AREAS
-    │   └── sobre.html               # sobre, equipe, termos, privacidade, cookies e contato
+    │   └── sobre.html               # sobre, LLM (como o modelo funciona), equipe, termos, privacidade, cookies e contato
     └── static/design/               # design system: tokens, peças esp-*, fonte Poppins, tema escuro e licenças
 ```
 
@@ -362,7 +375,7 @@ Uma requisição sempre faz o mesmo caminho: a tela chama a API, o controller co
 
 ### Visão geral
 
-Os dados acadêmicos vêm do dataset sintético, importado por `scripts/importar.py` (ninguém edita nota ou frequência à mão). O servidor guarda tudo no PostgreSQL, calcula a chance de evasão e o nível de risco de cada aluno, pede para a LLM local explicar o resultado e mostra o resultado no painel conforme o perfil de quem entrou. Quando uma predição sai em risco alto, a coordenação recebe um aviso pelo Telegram, se ele estiver configurado.
+Os dados acadêmicos vêm do dataset sintético, importado por `scripts/importar.py` (ninguém edita nota ou frequência à mão). O servidor guarda tudo no PostgreSQL, calcula a chance de evasão e o nível de risco de cada aluno, pede para a LLM local explicar o resultado e mostra o resultado no painel conforme o perfil de quem entrou.
 
 ```mermaid
 flowchart LR
@@ -375,7 +388,6 @@ flowchart LR
     API <--> DB[("PostgreSQL<br/>docker-compose.yml")]
     CALC <-->|contexto do aluno| LLM["LLM Ollama<br/>(local, qwen3:4b nos testes)"]
     CALC -->|grava predição| DB
-    CALC -->|alto risco| NOTIF["Telegram<br/>coordenação (opcional)"]
     U["Usuário<br/>aluno, professor, secretaria"] -->|login.html| API
     API -->|interface.html| PAINEL["Painel<br/>dashboard, filtros, gráficos"]
     PAINEL --> U
@@ -408,11 +420,6 @@ flowchart TD
     L -->|Ollama fora ou resposta inválida| R2["Predição sai sem comentário<br/>origem = regras"]
     L --> S
     R2 --> S["Salva predição no histórico<br/>nível e chance de evasão"]
-    S --> Q{"Alto risco e<br/>dados suficientes?"}
-    Q -->|não| F["Fim"]
-    Q -->|sim| D{"Já notificou esse aluno<br/>nas últimas 24h?"}
-    D -->|sim| F
-    D -->|não| W["Notifica a coordenação<br/>(planejado)"] --> F
 ```
 
 ## Banco de dados e API
@@ -422,7 +429,7 @@ O banco tem 23 tabelas, criadas a partir de `app/schema.sql`. As regras de valid
 - **Estrutura acadêmica:** `cursos`, `periodos_curriculares`, `disciplinas`, `turmas` e `docentes`. A turma liga uma disciplina e um docente num semestre.
 - **O aluno:** `alunos_cifrados` (nome e matrícula cifrados, lidos pela *view* `alunos`, em que o `codigo_academico`, como `AES0001`, é a matrícula), `matriculas_curso`, `registros_academicos` (notas e frequência por turma e tentativa), `enderecos_alunos`, `cidades`, `perfis_socioeconomicos`, `tipos_bolsa` e `bolsas_alunos`.
 - **Avaliação:** `indicadores_risco` traz um risco já calculado pelo dataset e **não** entra na predição, porque seria copiar a resposta. `desfechos_alunos` diz quem de fato evadiu em 12 meses e serve só para medir se a predição acerta.
-- **Do sistema:** `usuario`, `feedback`, `predicao_ia`, o histórico de predições com o nível, a origem (`llm`, `regras` ou `manual`), quem alterou e a justificativa, o modelo e os detalhes do cálculo, `modelo_risco`, as versões do modelo treinado (aprovadas ou não) com os pesos e as métricas, `pesos_regras`, os pesos das regras em uso, `codigo_mfa` e `codigo_senha`, os códigos mandados por e-mail (só o hash) para o login e para a troca de senha, `notificacoes`, os avisos de alto risco já enviados, `auditoria`, o registro de cada chamada à API, que também conta o limite de chamadas e as senhas erradas, e `instituicao`, os dados institucionais. A coluna `ativo` de `usuario` diz se o acesso está liberado.
+- **Do sistema:** `usuario`, `feedback`, `predicao_ia`, o histórico de predições com o nível, a origem (`llm`, `regras` ou `manual`), quem alterou e a justificativa, o modelo e os detalhes do cálculo, `modelo_risco`, as versões do modelo treinado (aprovadas ou não) com os pesos e as métricas, `pesos_regras`, os pesos das regras em uso, `codigo_mfa` e `codigo_senha`, os códigos mandados por e-mail (só o hash) para o login e para a troca de senha, `auditoria`, o registro de cada chamada à API, que também conta o limite de chamadas e as senhas erradas, e `instituicao`, os dados institucionais. A coluna `ativo` de `usuario` diz se o acesso está liberado.
 
 ```mermaid
 erDiagram
@@ -456,22 +463,10 @@ A API fica toda em `/api/...`, usa JSON na entrada e na saída e exige login em 
 - **Estrutura acadêmica:** `GET /api/cursos`, `/api/disciplinas`, `/api/docentes` e `/api/turmas` (o professor recebe só as próprias turmas).
 - **Alunos:** `GET /api/alunos` (lista com indicadores e risco atual), `GET /api/alunos/{matricula}` (ficha com as disciplinas) `POST /api/alunos/{matricula}/feedback` (só o próprio aluno) e `GET` na mesma rota (feedbacks do aluno, para quem pode vê-lo).
 - **Predições:** `POST /api/alunos/{matricula}/predicao` gera e grava uma predição, e `GET` na mesma rota devolve o histórico. `POST /api/alunos/{matricula}/predicao/alteracao` com `{"nivel", "justificativa"}` altera o nível manualmente (secretaria ou professor da turma). `POST /api/predicoes/recalcular` e `GET /api/predicoes/recalculo` cuidam do recálculo em lote, e `GET /api/avaliacao` mede o acerto das predições (só secretaria).
-- **Estatística:** `GET /api/estatisticas` (tudo da aba, com filtros `periodo`, `semestre`, `disciplina` e `turma`), `/api/estatisticas/opcoes`, `/api/estatisticas/descritiva` e `/api/estatisticas/exportar/{tabela}` para professor e secretaria. `/api/estatisticas/evasao`, `/api/estatisticas/avaliacao` e `/api/estatisticas/tendencia` só para a secretaria. A ficha do aluno (`GET /api/alunos/{matricula}`) também traz a previsão de tendência do próximo semestre.
+- **Estatística:** `GET /api/estatisticas` (tudo da aba, com filtros `periodo`, `semestre`, `disciplina` e `turma`), `/api/estatisticas/opcoes`, `/api/estatisticas/descritiva` e `/api/estatisticas/exportar/{tabela}` para professor e secretaria. `/api/estatisticas/evasao` e `/api/estatisticas/avaliacao` só para a secretaria. A ficha do aluno (`GET /api/alunos/{matricula}`) também traz a previsão de tendência do próximo semestre.
 
 - **Relatórios:** `GET /api/relatorios/curso`, `/api/relatorios/turma?turma=ID` e `/api/relatorios/aluno?matricula=X` devolvem título, resumo, colunas e linhas em JSON. Com `&formato=csv`, baixam o CSV. Curso e turma são de professor e secretaria. O aluno pede só o próprio.
-- **Configurações (só secretaria):** `GET` e `PUT /api/config/pesos` (corpo `{regra: peso}`), `GET /api/config/notificacoes` (se o Telegram está ligado e quantos alunos foram avisados em 24 h) `POST /api/config/notificacoes/teste` (mensagem de teste) `GET /api/auditoria` (as 200 chamadas mais recentes, `?login=` filtra por usuário e `?alteracoes=1` deixa só as alterações), `GET` e `PUT /api/config/instituicao` (dados institucionais), `GET /api/usuarios` (`?busca=` e `?perfil=`, até 200 linhas) e `PUT /api/usuarios/{login}/ativo` com `{"ativo": true|false}`. `GET /api/instituicao` é a única rota, além do login, que não pede login: a página Sobre usa.
-
-## Avisos pelo Telegram
-
-O aviso de alto risco usa um bot do Telegram, que é gratuito (o WhatsApp exige uma conta comercial paga). Para ligar:
-
-1. No Telegram, fale com o **@BotFather**, crie um bot com `/newbot` e copie o token.
-2. Adicione o bot ao grupo da coordenação e mande uma mensagem qualquer no grupo.
-3. Abra `https://api.telegram.org/bot<TOKEN>/getUpdates` no navegador e copie o `chat.id` do grupo (começa com `-`).
-4. Coloque `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID` no `.env` e suba de novo com `docker compose up -d`.
-5. Na área Config., clique em **Enviar mensagem de teste**.
-
-O aviso sai quando alguém gera uma predição em risco alto ou altera o nível para alto. O recálculo em lote junta todos os altos num aviso só, no fim, em mensagens de até 100 alunos. Quem já foi avisado nas últimas 24 h fica de fora. A mensagem leva só a matrícula e o período, sem o nome, porque o Telegram é um serviço externo. Se o envio falhar, a predição segue normal, a falha vai para o log e o aluno fica para o próximo aviso. Os testes desligam o Telegram e simulam o envio. Alunos que nunca receberam uma predição não geram aviso, mesmo que o modelo os mostre em risco alto.
+- **Configurações (só secretaria):** `GET` e `PUT /api/config/pesos` (corpo `{regra: peso}`), `GET /api/auditoria` (as 200 chamadas mais recentes, `?login=` filtra por usuário e `?alteracoes=1` deixa só as alterações), `GET` e `PUT /api/config/instituicao` (dados institucionais), `GET /api/usuarios` (`?busca=` e `?perfil=`, até 200 linhas) e `PUT /api/usuarios/{login}/ativo` com `{"ativo": true|false}`. `GET /api/instituicao` é a única rota, além do login, que não pede login: a página Sobre usa.
 
 ## Limitações conhecidas
 
@@ -493,7 +488,7 @@ O aviso sai quando alguém gera uma predição em risco alto ou altera o nível 
 
 **Recálculo em memória.** O andamento do recálculo em lote fica na memória do servidor (o limite de chamadas e o bloqueio do login não: eles são contados na tabela `auditoria`). Por isso o container roda um único processo com várias threads. Reiniciar o container zera esse estado, e fora do Docker o modo de desenvolvimento do Flask pode interromper o lote ao recarregar o código.
 
-**Uso local.** No Docker, a aplicação roda no Waitress, sem modo debug, e as portas só aceitam conexões do próprio computador. O HTTPS usa um certificado local, que o navegador só aceita depois de instalar a autoridade (veja [HTTPS](#https)). As senhas padrão dos logins (e a do banco, se o `.env` não trouxer outra) servem só para o ambiente acadêmico. O Ollama não tem autenticação: se `OLLAMA_URL` apontar para outra máquina, use só em rede confiável, porque os dados viajam sem criptografia.
+**Uso local.** No Docker, a aplicação roda no Waitress, sem modo debug, o banco só aceita conexões do próprio computador e o proxy HTTPS aceita também a rede local (para o celular, veja [HTTPS](#https)). O HTTPS usa um certificado local, que o navegador só aceita depois de instalar a autoridade (veja [HTTPS](#https)). As senhas padrão dos logins (e a do banco, se o `.env` não trouxer outra) servem só para o ambiente acadêmico. O Ollama não tem autenticação: se `OLLAMA_URL` apontar para outra máquina, use só em rede confiável, porque os dados viajam sem criptografia.
 
 ## Próximos passos
 

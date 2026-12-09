@@ -58,6 +58,7 @@ def esquentar():
     secretaria = {"perfil": "secretaria", "docente_id": None, "aluno_id": None}
     modelo_risco.prever()
     tendencia.avaliar()
+    tendencia.previsao_proximo()  # o ponto previsto do gráfico de evolução
     alunos.listar(secretaria)
     estatistica.descritiva({"ativos": True}, secretaria)  # os cartões do Painel
 

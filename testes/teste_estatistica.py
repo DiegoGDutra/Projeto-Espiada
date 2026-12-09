@@ -123,6 +123,17 @@ ev = geral["evolucao"]
 assert [p["semestre"] for p in ev["pontos"]][0] == "2023.1" and len(ev["pontos"]) == 8 and ev["pontos"][-1]["parcial"]
 fechados = [p for p in ev["pontos"] if not p["parcial"]]  # a tendência ignora o semestre em curso
 assert perto(ev["tendencia"]["nota"], modelo_risco._inclinacao([p["ordem"] for p in fechados], [p["nota"] for p in fechados]), .01)
+# previsão do semestre depois do que está em curso: 2027.1, com a prova de dois semestres escondidos
+pv = ev["previsao"]
+assert pv["semestre"] == "2027.1" and pv["alunos"] >= estatistica.GRUPO_MINIMO and 0 <= pv["nota"] <= 100, pv
+assert {"alunos", "nota", "frequencia"} <= set(pv["prova"]) and pv["prova"]["nota"]["erro_medio"] > 0, pv["prova"]
+assert chama("/api/estatisticas?periodo=5")["evolucao"]["previsao"]["alunos"] < pv["alunos"]  # só quem vai estar no 5º
+assert chama("/api/estatisticas?periodo=1")["evolucao"]["previsao"] is None  # ninguém chega ao 1º com semestre concluído
+assert chama(f"/api/estatisticas?disciplina={banco.consultar('SELECT disciplina_id FROM disciplinas LIMIT 1')[0]['disciplina_id']}")["evolucao"]["previsao"] is None  # outros filtros: sem previsão
+um_semestre = chama("/api/estatisticas?semestre=2025.2")["evolucao"]  # a evolução ignora o filtro de semestre
+assert len(um_semestre["pontos"]) == len(ev["pontos"]) and um_semestre["previsao"] == pv
+uma_turma = chama(f"/api/estatisticas?turma={banco.consultar('SELECT min(turma_id) AS t FROM turmas')[0]['t']}")["evolucao"]
+assert len(uma_turma["pontos"]) == len(ev["pontos"])  # nem o de turma: cada turma existe em um semestre só
 
 filtrado = chama("/api/estatisticas?periodo=3&semestre=2025.2")
 assert filtrado["descritiva"]["nota"]["n"] == banco.consultar("""
@@ -149,7 +160,9 @@ assert pequenas, "o dataset deveria ter um grupo com poucos alunos"
 filtro_pequeno = f"turma={pequenas[0]['turma_id']}&periodo={pequenas[0]['periodo']}"
 p = chama(f"/api/estatisticas?{filtro_pequeno}")
 assert p["grupo_minimo"] == K and p["descritiva"]["nota"] is None and p["aprovacao"]["disciplina"] == []
-assert all(f["n"] == 0 for faixas in p["histogramas"].values() for f in faixas) and p["evolucao"]["pontos"] == []
+assert all(f["n"] == 0 for faixas in p["histogramas"].values() for f in faixas)
+# a evolução ignora a turma: mostra a do período inteiro (grupo grande), nunca a da turma pequena
+assert p["evolucao"]["pontos"] == chama(f"/api/estatisticas?periodo={pequenas[0]['periodo']}")["evolucao"]["pontos"]
 assert chama(f"/api/estatisticas/exportar/aprovacao?{filtro_pequeno}").get_data(as_text=True) == "﻿"
 chama("/api/estatisticas?periodo=x", 400)
 assert chama("/api/estatisticas/descritiva?periodo=3")["nota"]["n"] > 0
@@ -166,22 +179,21 @@ corr = {c["nome"]: c for c in a["correlacoes"]}
 assert corr["Nota média"]["pearson"] < 0 < corr["Reprovações"]["pearson"]
 assert len(a["comparacoes"]) == 10 and all(c["ic"][0] <= c["diferenca"] <= c["ic"][1] for c in a["comparacoes"])
 
-# ---------- avaliação por grupo: só alunos do teste ----------
+# ---------- avaliação por grupo: chance de cada aluno na validação cruzada ----------
 assert chama("/api/estatisticas/avaliacao")["disponivel"] is False  # ainda sem modelo
 r = treino.treinar()
 assert r["aprovado"]  # com estes dados o ganho sobre as regras fica acima de zero em todo o IC 95% (ver teste_modelo)
 g = chama("/api/estatisticas/avaliacao")
-assert g["disponivel"] and g["alunos_teste"] == 804 and sum(p["alunos"] for p in g["por_periodo"]) == 804
+assert g["disponivel"] and g["alunos_teste"] == 4020 and sum(p["alunos"] for p in g["por_periodo"]) == 4020
 assert sum(p["evasoes"] for p in g["por_periodo"]) == r["metricas"]["teste"]["evasoes"]
-primeiro = g["por_periodo"][0]
-assert not primeiro["suficiente"] and primeiro["auc_modelo"] is None  # o 1º período tem poucas evasões no teste
-assert g["por_turma"]["suficientes"] == 0 and all(t["auc_modelo"] is None for t in g["por_turma"]["linhas"])
+# com todos os alunos na prova, todo período tem evasões suficientes para medir o acerto, e só parte das turmas
+assert all(p["suficiente"] and 0.5 < p["auc_modelo"] < 1 for p in g["por_periodo"]), g["por_periodo"]
+assert 0 < g["por_turma"]["suficientes"] < g["por_turma"]["total"]
+assert all((t["auc_modelo"] is None) == (not t["suficiente"]) for t in g["por_turma"]["linhas"])
 modelo = modelo_risco.ativo()
-_, y, _, _ = treino._dados_de_treino()
-_, teste = treino.dividir(y)
-assert len(treino.alunos_do_teste(modelo)) == len(teste)
+assert len(treino.alunos_previstos_fora(modelo)) == 4020
 adulterado = modelo | {"metricas": modelo["metricas"] | {"modelo": modelo["metricas"]["modelo"] | {"auc": 0.1}}}
-assert treino.alunos_do_teste(adulterado) is None  # não reproduz o treino: não mede em quem pode ter sido treinado
+assert treino.alunos_previstos_fora(adulterado) is None  # não reproduz o treino: não mede com chances de outra prova
 
 # ---------- CSV ----------
 for tabela in estatistica.TABELAS:
@@ -203,6 +215,7 @@ n_prof = banco.consultar("""SELECT count(*) AS n FROM registros_academicos r JOI
     WHERE t.docente_id = 1 AND coalesce(r.nota_final, r.nota_parcial) IS NOT NULL""")[0]["n"]
 prof = chama("/api/estatisticas")
 assert prof["descritiva"]["nota"]["n"] == n_prof < 120155
+assert prof["evolucao"]["previsao"] is None  # a previsão usa todas as disciplinas dos alunos: só a secretaria
 minhas = {l["turma_id"] for l in banco.consultar("SELECT turma_id FROM turmas WHERE docente_id = 1")}
 opc = chama("/api/estatisticas/opcoes")
 assert {t["id"] for t in opc["turmas"]} == minhas

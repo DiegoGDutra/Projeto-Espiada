@@ -78,6 +78,8 @@ Uma família só: **Poppins**, servida pelo próprio sistema.
 - **Texto usa sempre a versão `-text`.** A cor de preenchimento não tem contraste para letra pequena.
 - **Cor nunca vem sozinha:** acompanhe com o nome do nível ou um número.
 - **Nota e frequência em gráfico:** `--serie-1` e `--serie-2`. O par do tema claro passou no validador de daltonismo. O do escuro é a mesma combinação (azul e laranja) clareada e ainda não foi validado.
+- **Número dentro de um bloco colorido** (barra de 100% do Painel): `--chart-rotulo`, quase preto e igual nos dois temas, porque as cores de risco também não mudam. Se o número não couber no bloco, ele some e fica no balão.
+- **Gráfico de risco:** grade de 1px contínua em `--border-subtle`, eixo em `--border-strong`, barra ou coluna de no máximo 24px com canto de 4px só na ponta, 2px de intervalo entre blocos e fatias, legenda sempre que houver mais de um nível e balão (`data-dica` dentro de `.est-grafico`) em toda marca. Vermelho, amarelo e verde se confundem para quem tem protanopia (amarelo e verde, principalmente), por isso o nível nunca depende só da cor: legenda na ordem alto, médio, baixo, número escrito e balão com o nome.
 - Não ponha texto pequeno branco sobre `#1F8BFF` (contraste 3,4). Por isso o botão `esp-btn--accent` não é usado.
 
 ## Espaço, bordas, cantos e sombras
@@ -126,10 +128,10 @@ Movimento é curto: 120ms (mouse), 320ms (toda troca de tela, até entre sub-aba
 | Nível de risco | `<span class="badge alto">Alto (42%)</span>` (`alto`, `medio`, `baixo`, `neutro`) |
 | Tabela | `<div class="table-wrap"><table>…` |
 | Tabela que vira cartões no celular | `table-wrap em-cartoes` + `data-l="Rótulo"` em cada `<td>` menos o primeiro |
-| Filtros | `<div class="filters">` com `select`/`input` e `aria-label` |
+| Filtros | `<div class="filters">` com `select`/`input` e `aria-label`. Têm o visual das pílulas: trilho em `--surface-sunken`, raio `--radius-pill`, seta desenhada no CSS. O `select` com opção "todos" (`value=""`) continua cinza quando outro valor é escolhido, só com o texto em `--text-strong` e peso 500 (o normal é 400) |
 | Formulário | `<form class="panel"><div class="form-grid"><label>…` |
 | Lista curta | `.mini-list` > `.mini-row` (`.who` e `.meta`) |
-| Comparar dois grupos | `.cmp-grid` > `.cmp-card` (um por fator) com `.cmp-linha` por variável: médias, eixo da diferença com IC centrado no zero (`.cmp-eixo`, até 340px), selo e `.cmp-frase` |
+| Comparar grupos ou mostrar um teste | tabela `est-tabela` com os números que um leigo entende (porcentagens, médias) e uma coluna de resultado: selo "Faz diferença" ou "Sem diferença clara" mais uma frase |
 | Explicação em passos | `<ol class="como-decide">` com o título de cada passo em `<b>` |
 | Explicação de um número | `<p class="note">` no fim do painel |
 | Atenção | `<p class="aviso">` |
@@ -174,6 +176,7 @@ Ligado pelo botão no menu, guardado só no navegador (`localStorage`, chave `te
 
 - Português do Brasil, "você", frases curtas. Só a primeira letra maiúscula: "Gerar predição".
 - Botão: verbo + objeto ("Salvar pesos"). Reticências só em andamento ("Gerando…") e dica de campo.
+- **Para leigo:** a tela não mostra termo estatístico (valor-p, IC 95%, d de Cohen, V de Cramér, razão de chances, AUC, quartil, desvio padrão, regressão). Diga o que o número quer dizer em frase ("Evadem mais: Instável (16,8%)", "metade entre 61 e 82", "valor do meio"). Os números técnicos ficam no CSV exportado e no `readme.md`.
 - Risco é probabilidade, não sentença: "Risco alto", nunca "aluno problema". Sem emoji.
 - Sem ponto e vírgula, travessão (o traço longo ou médio) e setas em texto que as pessoas leem: telas, mensagens de erro, documentos e o comentário da LLM. Use ponto, vírgula ou dois pontos. Hífen só dentro de palavra ("e-mail").
 - Valor que falta aparece como "n/d". Nível com porcentagem: "Alto (42%)". Título da aba: "Painel · Espiada". Rodapé: "Espiada (SIMPA)".
@@ -199,6 +202,16 @@ Ligado pelo botão no menu, guardado só no navegador (`localStorage`, chave `te
 
 | Data | Mudança |
 |---|---|
+| 09/12/2026 | Área Config.: saiu a sub-aba Avisos (Telegram) e o ícone `bell` |
+| 09/12/2026 | Filtros no visual das pílulas (trilho cinza, pílula escura quando há um valor escolhido) em todas as telas. Saíram os textos de rodapé do Resumo e do Desempenho |
+| 09/12/2026 | Evolução: sem os filtros de semestre e de turma (`data-aba="resumo desempenho"` nos selects), porque com um semestre só não há evolução, as notas não têm mês e cada turma existe em um semestre só. A API também ignora esses filtros na evolução (`da_evolucao()`). A tabela da previsão se chama "Previsões" e saíram os textos de explicação embaixo do gráfico |
+| 09/12/2026 | Saiu a área Modelo (faixa, ícone `brain-circuit` e a seção `sec-avaliacao`): a tendência já aparece no gráfico de Evolução da Estatística, em linha do tempo. A rota `/api/estatisticas/tendencia` também saiu |
+| 09/12/2026 | Área Modelo: saiu a sub-aba Como decide (e a classe `.como-decide`), a explicação fica só na página Sobre. A aba "Como o modelo funciona" da Sobre passou a se chamar LLM, para as abas caberem sem rolagem no computador. Na tabela dos níveis da Sobre, a coluna do nível não quebra linha (`.nowrap`) |
+| 09/12/2026 | Evolução: ponto de previsão do semestre seguinte, em losango ligado por pontilhado, com o rótulo "previsão" acima, sem fundo próprio (fica na cor do painel). Embaixo, a tabela "Previsões" (`.prova-previsao`), com média prevista e real, sem texto de explicação. Legenda do ponto vazado virou "semestre em andamento, com notas parciais" |
+| 09/12/2026 | Sobre: aba nova Como o modelo funciona (`#modelo`), em linguagem para leigo, com tabela dos níveis e listas `ul`/`ol` no mesmo estilo |
+| 09/12/2026 | Linguagem para leigo: Fatores, Correlação e Grupos mostram só as porcentagens, as médias, um selo ("Faz diferença" ou "Sem diferença clara") e uma frase. Saíram das telas valor-p, IC 95%, d de Cohen, V de Cramér, razão de chances, Pearson e Spearman (continuam no CSV). Resumo sem moda, desvio padrão e atípicos, quartis viram "metade dos alunos entre", mediana vira "valor do meio". Aprovação sem a coluna de IC. Modelo explica o AUC em frase. Barras de evasão por grupo sem o traço do IC |
+| 09/12/2026 | Estatística > Grupos volta para a tabela (uma linha por fator e variável), porque os cartões com eixo ficaram confusos. Saíram as classes `.cmp-*`. Médias de frequência com %, selo "Diferença detectada" ou "Sem diferença" |
+| 09/12/2026 | Painel: os três primeiros gráficos redesenhados. "% alto" virou colunas em SVG com eixo em porcentagem, valor no topo e a média geral tracejada. "Empilhado" virou barras de 100% de 24px, com 2px entre os blocos e a parte de cada nível escrita dentro (token novo `--chart-rotulo`). A rosca virou SVG, com anel mais fino, intervalo entre as fatias, total com separador de milhar e legenda em colunas (nível, quantidade, parte). Os três têm balão ao passar o mouse. A grade dos gráficos da Estatística deixou de ser tracejada |
 | 08/12/2026 | Textos sem ponto e vírgula, travessão e setas em todas as telas e documentos. Valor vazio passa do traço longo para "n/d", nível com porcentagem vira "Alto (42%)", tendência mostra "sobe", "desce" e "estável" sem seta, e o título da aba usa "·" |
 | 08/12/2026 | Login: "Esqueceu o seu usuário ou senha?" abre a troca de senha no mesmo cartão (e-mail, depois as 6 casas do código e a senha nova). Cada bloco do cartão diz em `data-etapas` em quais etapas aparece. Mensagem verde de sucesso em `.ok` (`--status-success-text`) |
 | 08/12/2026 | Painel: a rosca ficou maior (240 px) e, como a rede, fica no meio do painel, na altura do painel ao lado. A rede mostra duas áreas, risco alto em vermelho e risco médio em amarelo, com legenda e balão com os dois números |

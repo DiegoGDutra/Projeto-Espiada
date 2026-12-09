@@ -22,8 +22,6 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}  # o container da LLM, pela rede interna do Docker
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:4b}
       OLLAMA_TIMEOUT: ${OLLAMA_TIMEOUT:-120}
-      TELEGRAM_TOKEN: ${TELEGRAM_TOKEN:-}  # avisos de alto risco, vazio = desligado
-      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       SMTP_HOST: ${SMTP_HOST:-}  # código do login por e-mail (MFA); vazio = o código sai só no log
       SMTP_PORTA: ${SMTP_PORTA:-587}
       SMTP_USUARIO: ${SMTP_USUARIO:-}
@@ -42,8 +40,10 @@ services:
     depends_on:
       - web
     ports:
-      - "127.0.0.1:443:443"  # https://localhost
-      - "127.0.0.1:80:80"    # http:// só redireciona para https://
+      # aberto para a rede local (celular no mesmo Wi-Fi: https://IP-do-computador). Só o proxy fica aberto: o
+      # banco continua preso ao 127.0.0.1. Para voltar a só este computador, ponha "127.0.0.1:" na frente
+      - "443:443"  # https://localhost
+      - "80:80"    # http:// só redireciona para https://
     volumes:
       - ./https/Caddyfile:/etc/caddy/Caddyfile:ro
       - https:/data  # certificado e autoridade local: sobrevivem quando o container é recriado

@@ -6,7 +6,9 @@ disputariam o mesmo processo Python e a medida sairia pior do que a realidade.
 
 Cada usuário entra e, em RODADAS voltas, pede o que as telas principais pedem: a lista de alunos com o risco (Painel
 e Monitoramento), as medidas do Painel, as turmas e a ficha de um aluno. Metade é secretaria (vê os 5000 alunos) e
-metade são professores (só os das próprias turmas). Meta: 95% das respostas abaixo de META_S em cada tela.
+metade são professores (só os das próprias turmas). Cada usuário entra com a própria conta, como 50 pessoas de verdade:
+as secretarias são criadas no esquema do teste (o login barra muitas tentativas ao mesmo tempo na mesma conta).
+Meta: 95% das respostas abaixo de META_S em cada tela.
 
 Rodar:  docker compose exec web python testes/teste_carga.py [usuarios] [rodadas]     (padrão: 50 e 3, ~1 min)
 """
@@ -24,6 +26,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(RAIZ / "app"), str(RAIZ / "scripts")]  # o sistema fica em app/ e o importador em scripts/
 
 ESQUEMA = "teste_carga"
+SENHA_CARGA = "Carga#Teste2026"  # das secretarias criadas no esquema do teste
 META_S = 2.0
 PORTA = 5099
 
@@ -51,11 +54,13 @@ def no_ar():
 
 def main(usuarios, rodadas):
     from importar import LOGINS_PADRAO, importar
-    from models import banco, treino
+    from models import banco, treino, usuario as usuarios_db
     senhas = {perfil: senha for _, perfil, senha, _ in LOGINS_PADRAO}
 
     banco.usar_esquema_de_teste(ESQUEMA)  # esquema próprio, recriado vazio: não mexe nos dados de verdade
     importar()
+    for n in range(usuarios // 2 + 1):  # uma conta por secretaria simulada
+        usuarios_db.criar(f"secretaria{n}@simpa.test", "secretaria", f"Secretaria {n}", SENHA_CARGA)
     treino.treinar()
     servidor = multiprocessing.get_context("spawn").Process(target=servir, daemon=True)
     servidor.start()
@@ -72,7 +77,7 @@ def main(usuarios, rodadas):
         """Um navegador: cookies próprios, login e as telas principais."""
         navegador = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
         secretaria = i % 2 == 0
-        login = "secretaria@simpa.test" if secretaria else f"docente{i // 2 + 2}@simpa.test"
+        login = f"secretaria{i // 2}@simpa.test" if secretaria else f"docente{i // 2 + 2}@simpa.test"
 
         def pedir(tela, caminho, corpo=None):
             dados = None if corpo is None else json.dumps(corpo).encode()
@@ -91,7 +96,7 @@ def main(usuarios, rodadas):
             return texto
 
         largada.wait()  # todos começam juntos
-        pedir("login", "/api/login", {"login": login, "senha": senhas["secretaria" if secretaria else "professor"]})
+        pedir("login", "/api/login", {"login": login, "senha": SENHA_CARGA if secretaria else senhas["professor"]})
         matricula = None
         for _ in range(rodadas):
             lista = pedir("lista de alunos", "/api/alunos")

@@ -1,7 +1,6 @@
 """Importa o dataset num banco temporário e confere as rotas, o formato JSON e as permissões de cada perfil.
 A LLM é simulada (nunca chama um Ollama de verdade): o teste vale com ou sem Ollama instalado.
 Rodar:  python testes/teste_api.py"""
-import os
 import sys
 import time
 from pathlib import Path
@@ -11,7 +10,7 @@ sys.path[:0] = [str(RAIZ / "app"), str(RAIZ / "scripts")]  # o sistema fica em a
 
 import Espiada
 from importar import LOGINS_PADRAO, importar
-from models import avaliacao, banco, llm, mfa, notificacao, usuario
+from models import avaliacao, banco, llm, mfa, usuario
 from models.banco import ErroModelo
 from models.predicao import calcular_risco
 
@@ -174,25 +173,6 @@ pagina = api.get("/pagina-que-nao-existe")  # fora da API, o 404 é a página do
 assert pagina.status_code == 404 and pagina.mimetype == "text/html" and "Página não encontrada" in pagina.get_data(as_text=True)
 chama("PUT", "/api/alunos/AES0001/desempenho", {"nota_n1": 100}, 404)  # nota não tem rota de escrita
 
-# ---------- avisos de alto risco: Telegram simulado, sem token, nada sai, falha no envio não marca o aluno ----------
-assert notificacao.avisar_altos(["AES0001"]) == 0 and not chama("GET", "/api/config/notificacoes")["configurada"]
-chama("POST", "/api/config/notificacoes/teste", status=400)
-os.environ.update(TELEGRAM_TOKEN="falso", TELEGRAM_CHAT_ID="1")
-
-
-def telegram_fora(texto):
-    raise OSError("rede fora (simulado)")
-
-
-notificacao.enviar = telegram_fora
-assert notificacao.avisar_altos(["AES0001"]) == 0  # falhou: não grava, para avisar na próxima
-chama("POST", "/api/config/notificacoes/teste", status=502)
-enviadas = []
-notificacao.enviar = enviadas.append
-chama("POST", "/api/config/notificacoes/teste")
-assert len(enviadas) == 1 and chama("GET", "/api/config/notificacoes") == {"configurada": True, "avisados_24h": 0}
-enviadas.clear()
-
 # ---------- alteração manual: justificativa obrigatória, regras duras valem acima dela ----------
 livre = next(x["matricula"] for x in alunos  # aluno que as regras duras deixam em qualquer nível
              if x["matricula"] != "AES0001" and x["registros"] >= 8 and (x["freq"] or 100) >= 75)
@@ -205,9 +185,7 @@ m = chama("POST", url, {"nivel": "alto", "justificativa": "Conversa com a coorde
 assert m["origem"] == "manual" and m["risco"] == "alto" and m["alterada_por"].lower() == "secretaria@simpa.test", m
 f = chama("GET", f"/api/alunos/{livre}")
 assert (f["risco"], f["risco_origem"], f["probabilidade"]) == ("alto", "manual", None), f
-assert len(enviadas) == 1 and livre in enviadas[0] and "Estudante" not in enviadas[0]  # avisou, sem o nome
 chama("POST", url, {"nivel": "alto", "justificativa": "De novo"}, 201)
-assert len(enviadas) == 1  # o mesmo aluno não é avisado de novo em 24 h
 h = chama("GET", f"/api/alunos/{livre}/predicao")[0]
 assert h["origem"] == "manual" and h["justificativa"] == "De novo" and h["alterada_por"], h
 faltoso = next(x["matricula"] for x in alunos if x["freq"] is not None and x["freq"] < 75 and x["registros"] >= 8)
@@ -280,14 +258,9 @@ llm.verificar = lambda: None
 llm.avaliar = lambda contexto: {"nivel": "medio", "comentario": "Teste em lote.", "modelo": "fake"}
 estado = recalcula()
 # o AES0001 já tinha uma análise da LLM com a mesma entrada, e o lote não substitui a alteração manual: 2 pulados
-# os altos do lote saem num aviso só no fim (em mensagens de até 100 alunos), sem o aluno já avisado
-assert estado["avisados"] > 0 and len(enviadas) == 1 + -(-estado["avisados"] // notificacao.POR_MENSAGEM), estado
-assert sum(m.count("\n• ") + m.startswith("• ") for m in enviadas[1:]) == estado["avisados"]
-assert chama("GET", "/api/config/notificacoes")["avisados_24h"] == estado["avisados"] + 1
 assert estado["estado"] == "concluido" and (estado["total"], estado["feitos"], estado["puladas"]) == (4020, 4018, 2), estado
 estado = recalcula()  # nada mudou desde a rodada anterior: todos pulados, nenhuma chamada nova à LLM
 assert (estado["feitos"], estado["puladas"], estado["falhas"]) == (0, 4020, 0), estado
-assert estado["avisados"] == 0  # ninguém é avisado de novo em 24 h
 assert {x["risco_origem"] for x in chama("GET", "/api/alunos")} == {"llm", "manual"}  # as telas mostram a da LLM
 llm.avaliar = llm_fora  # LLM cai no meio do lote: 3 falhas seguidas interrompem
 estado = chama("POST", "/api/predicoes/recalcular?forcar=1", status=202)
@@ -357,7 +330,6 @@ chama("GET", "/api/relatorios/aluno?matricula=AES0002", status=403)
 chama("GET", "/api/relatorios/curso", status=403)
 chama("GET", f"/api/relatorios/turma?turma={turma_1}", status=403)
 chama("GET", "/api/config/pesos", status=403)
-chama("GET", "/api/config/notificacoes", status=403)
 chama("POST", "/api/usuarios", {"login": "y@simpa.test", "perfil": "secretaria", "nome": "Y", "senha": SENHA}, 403)
 chama("POST", "/api/alunos/AES0001/feedback", {"alvo": "curso", "avaliacao_curso": 1, "comentarios": "ruim"}, 201)
 assert chama("GET", "/api/alunos/AES0001")["reclamacoes"] == 1
@@ -387,7 +359,6 @@ chama("GET", f"/api/relatorios/aluno?matricula={meu}")
 chama("GET", f"/api/relatorios/aluno?matricula={outro}", status=403)
 chama("GET", "/api/config/pesos", status=403)
 chama("PUT", "/api/config/pesos", {"nota": 0}, 403)
-chama("POST", "/api/config/notificacoes/teste", status=403)
 nivel_meu = chama("GET", f"/api/alunos/{meu}")["risco"]  # o nível atual sempre respeita as regras duras
 chama("POST", f"/api/alunos/{meu}/predicao/alteracao", {"nivel": nivel_meu, "justificativa": "acompanho de perto"}, 201)
 chama("POST", f"/api/alunos/{outro}/predicao/alteracao", {"nivel": "medio", "justificativa": "não é meu"}, 403)

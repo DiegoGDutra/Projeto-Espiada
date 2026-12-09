@@ -9,7 +9,7 @@ import hashlib
 import json
 import re
 
-from models import alunos, llm, modelo_risco, notificacao
+from models import alunos, llm, modelo_risco
 from models.banco import ErroModelo, consultar, transacao
 
 NIVEIS = ("baixo", "medio", "alto")
@@ -202,12 +202,11 @@ def _decidir(aluno, base, nivel_llm):
     return aplicar_regras_duras(aluno, NIVEIS[indice])
 
 
-def analisar(matricula, aluno, forcar=True, avisar=True):
+def analisar(matricula, aluno, forcar=True):
     """Gera e guarda a predição do aluno. aluno: o resumo de alunos.buscar(). Com modelo treinado, ele define o nível
     e a chance de evasão, e a LLM só escreve o comentário. Se a LLM falhar, guarda o cálculo sem comentário e devolve
     o motivo em "aviso". forcar=False reaproveita a última predição da LLM quando a entrada não mudou (é o que o
-    recálculo em lote usa), o botão de gerar predição força. avisar=False deixa o aviso de alto risco para quem chamou
-    (o lote manda um aviso só no fim)."""
+    recálculo em lote usa), o botão de gerar predição força."""
     base = calcular_risco(aluno)
     previsao = modelo_risco.prever([matricula]).get(matricula)
     risco, ajustes = aplicar_regras_duras(aluno, previsao["nivel"]) if previsao else (base["risco"], base["ajustes"])
@@ -232,8 +231,6 @@ def analisar(matricula, aluno, forcar=True, avisar=True):
         resultado.update(comentario=opiniao["comentario"], origem="llm", modelo=opiniao["modelo"],
                          nivel_llm=opiniao["nivel"], prompt_versao=llm.PROMPT_VERSAO)
     salvar(matricula, resultado, entrada if resultado["origem"] == "llm" else None)
-    if avisar and resultado["risco"] == "alto":
-        notificacao.avisar_altos([matricula])
     return resultado
 
 
@@ -260,8 +257,6 @@ def alterar(matricula, aluno, nivel, justificativa, login):
                  "nivel_llm": None, "probabilidade": None, "modelo_risco_id": None,
                  "alterada_por": login, "justificativa": justificativa}
     salvar(matricula, resultado)
-    if nivel == "alto":
-        notificacao.avisar_altos([matricula])
     return resultado
 
 
@@ -274,16 +269,14 @@ def recalcular_todos(forcar=False, ao_progredir=None):
     todos = alunos.listar({"perfil": "secretaria"})
     manuais = {m for m, linha in ultimas_por_aluno().items() if linha["origem"] == "manual"}
     resumo = {"total": len(todos), "feitos": 0, "puladas": 0, "falhas": 0, "interrompido": False}
-    seguidas, altos = 0, []
+    seguidas = 0
     for aluno in todos:
         if aluno["matricula"] in manuais:
             resumo["puladas"] += 1
             if ao_progredir:
                 ao_progredir(dict(resumo))
             continue
-        resultado = analisar(aluno["matricula"], aluno, forcar=forcar, avisar=False)
-        if resultado["risco"] == "alto":
-            altos.append(aluno["matricula"])
+        resultado = analisar(aluno["matricula"], aluno, forcar=forcar)
         if resultado.get("reaproveitada"):
             resumo["puladas"] += 1
         elif resultado.get("aviso"):
@@ -297,7 +290,6 @@ def recalcular_todos(forcar=False, ao_progredir=None):
         if seguidas >= FALHAS_SEGUIDAS_MAX:
             resumo["interrompido"] = True
             break
-    resumo["avisados"] = notificacao.avisar_altos(altos)  # um aviso só, no fim, com quem ainda não foi avisado em 24 h
     return resumo
 
 

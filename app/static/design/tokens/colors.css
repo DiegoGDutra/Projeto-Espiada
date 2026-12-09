@@ -16,6 +16,8 @@
 --pink-100:#F6E6E5;
 /* Charts (reference palette) */
 --chart-1:#3991E9;--chart-2:#78B3EF;--chart-3:#D3ECFB;--chart-4:#CFEBDA;--chart-5:#F6E6C2;--chart-6:#F6E6E5;--chart-ink:#161618;
+/* número escrito dentro de um bloco colorido do gráfico: o mesmo nos dois temas, porque as cores de risco não mudam */
+--chart-rotulo:#161618;
 
 /* ===== Semantic aliases ===== */
 --bg-page:var(--neutral-50);--bg-canvas:var(--neutral-25);

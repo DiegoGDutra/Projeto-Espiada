@@ -1,5 +1,7 @@
 """Login (com verificação por e-mail para quem tem e-mail de verificação cadastrado), logout, sessão e cadastro de
 usuários. Também barra a API para quem não fez login."""
+import threading
+
 import click
 from flask import Blueprint, abort, current_app, g, jsonify, request, session
 
@@ -13,6 +15,43 @@ bp = Blueprint("auth", __name__, cli_group=None)  # cli_group=None: o comando fi
 ABERTAS = {"/api/login", "/api/login/codigo", "/api/senha/esqueci", "/api/senha/redefinir", "/api/instituicao"}
 MAX_FALHAS, BLOQUEIO_MIN = 5, 15  # as senhas erradas são contadas na tabela auditoria (valem depois de reiniciar)
 MAX_PEDIDOS = 3  # códigos de troca de senha por e-mail a cada BLOQUEIO_MIN minutos (não vira spam na caixa de ninguém)
+
+# Tentativas em andamento: a tentativa só é contada na auditoria no fim da requisição. Sem isto, 100 senhas mandadas ao
+# mesmo tempo, de IPs diferentes, eram todas conferidas antes de a primeira ser contada. Agora o limite vale para as
+# contadas mais as em andamento, e quem passa dele recebe 429 na hora (ninguém fica parado ocupando uma thread do
+# servidor). A conta das gravadas e a reserva da vaga acontecem sob a mesma trava (faixas fixas pelo hash do login, só
+# durante a consulta). A vaga só é devolvida depois de a tentativa entrar na auditoria. Vale porque o app roda em um
+# processo só (ver AGENTS.md).
+_TRAVAS = [threading.Lock() for _ in range(64)]
+_em_andamento, _trava_contagem = {}, threading.Lock()
+
+
+def _reservar(login, contar, limite, minutos):
+    """Reserva a vez de uma tentativa do login, ou 429 se as já contadas mais as em andamento chegaram ao limite."""
+    with _TRAVAS[hash(login) % len(_TRAVAS)]:
+        contadas = contar()
+        with _trava_contagem:
+            andamento = _em_andamento.get(login, 0)
+            if contadas + andamento < limite:
+                _em_andamento[login] = andamento + 1
+                g.reserva_login = login
+                return
+    if contadas >= limite:
+        abort(429, f"muitas tentativas erradas. Tente de novo em {minutos} minutos")
+    abort(429, "muitas tentativas ao mesmo tempo nesta conta. Tente de novo em alguns segundos")
+
+
+@bp.teardown_app_request
+def _devolver_vaga(_erro=None):
+    """Depois do after_request (a auditoria já gravou a tentativa): a vaga em andamento volta."""
+    login = g.pop("reserva_login", None)
+    if login:
+        with _trava_contagem:
+            restante = _em_andamento[login] - 1
+            if restante:
+                _em_andamento[login] = restante
+            else:
+                del _em_andamento[login]  # a tabela não cresce com logins inventados
 
 
 @bp.before_app_request
@@ -30,9 +69,7 @@ def exige_login():
 def entrar():
     dados = ler_json("login", "senha")
     login = str(dados["login"]).strip().lower()
-    # ponytail: a tentativa só entra na auditoria no fim da requisição, várias ao mesmo tempo passam juntas da 5ª
-    if auditoria.falhas_de_login(login, BLOQUEIO_MIN) >= MAX_FALHAS:
-        abort(429, f"muitas tentativas erradas. Tente de novo em {BLOQUEIO_MIN} minutos")
+    _reservar(login, lambda: auditoria.falhas_de_login(login, BLOQUEIO_MIN), MAX_FALHAS, BLOQUEIO_MIN)
     u = usuario.autenticar(login, dados["senha"])
     if not u:
         current_app.logger.warning("login falhou: %s (%s)", login, request.remote_addr)
@@ -55,8 +92,8 @@ def conferir_codigo():
         abort(401, "entre primeiro com e-mail e senha")
     g.login = login  # a auditoria registra a tentativa no login certo (as erradas contam para o bloqueio)
     if auditoria.falhas_de_login(login, BLOQUEIO_MIN) >= MAX_FALHAS:
-        session.clear()
-        abort(429, f"muitas tentativas erradas. Tente de novo em {BLOQUEIO_MIN} minutos")
+        session.clear()  # bloqueada: a etapa do código recomeça pelo login
+    _reservar(login, lambda: auditoria.falhas_de_login(login, BLOQUEIO_MIN), MAX_FALHAS, BLOQUEIO_MIN)
     mfa.conferir(login, ler_json("codigo")["codigo"])
     u = usuario.buscar(login)
     if not u or not u["ativo"]:
@@ -75,6 +112,7 @@ def esqueci_senha():
     g.login = login  # a auditoria registra o pedido no login pedido (é ela que conta o limite de pedidos)
     if auditoria.chamadas_recentes(login, "auth.esqueci_senha", BLOQUEIO_MIN) >= MAX_PEDIDOS:
         abort(429, f"muitos pedidos de código para este e-mail. Tente de novo em {BLOQUEIO_MIN} minutos")
+    _reservar(login, lambda: auditoria.chamadas_recentes(login, "auth.esqueci_senha", BLOQUEIO_MIN), MAX_PEDIDOS, BLOQUEIO_MIN)
     u = usuario.buscar(login)
     # ponytail: com login de verdade a resposta demora o envio do e-mail; o tempo ainda pode contar quem tem conta
     if u and u["ativo"]:
@@ -94,8 +132,8 @@ def redefinir_senha():
         abort(401, "peça primeiro o código pelo seu e-mail")
     g.login = login  # códigos errados contam no mesmo bloqueio das senhas erradas
     if auditoria.falhas_de_login(login, BLOQUEIO_MIN) >= MAX_FALHAS:
-        session.clear()
-        abort(429, f"muitas tentativas erradas. Tente de novo em {BLOQUEIO_MIN} minutos")
+        session.clear()  # bloqueada: a troca recomeça pelo pedido do código
+    _reservar(login, lambda: auditoria.falhas_de_login(login, BLOQUEIO_MIN), MAX_FALHAS, BLOQUEIO_MIN)
     dados = ler_json("codigo", "senha")
     usuario.validar_senha(dados["senha"])  # senha fraca não gasta o código
     mfa.conferir(login, dados["codigo"], "senha")
