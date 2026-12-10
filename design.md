@@ -126,7 +126,7 @@ Movimento é curto: 120ms (mouse), 320ms (toda troca de tela, até entre sub-aba
 | Indicador | `<div class="stat-card"><div class="lbl">…</div><div class="num">…</div></div>` (`high`, `med`, `low` colorem). A parte do total vai num `badge` dentro do `.lbl`, à direita |
 | Escolher entre poucas vistas do mesmo gráfico | `pilulas(id, rótulo, opções, atual)` e `valorPilula(id)`: trilho em `--surface-sunken`, a escolhida em `--action-primary`, avisa com o evento `change`. Gráfico não usa `<select>` para isso |
 | Nível de risco | `<span class="badge alto">Alto (42%)</span>` (`alto`, `medio`, `baixo`, `neutro`) |
-| Tabela | `<div class="table-wrap"><table>…` |
+| Tabela | `<div class="table-wrap"><table>…`. Até 640px de altura (70% da tela, o que for menor): passando disso, rola dentro da caixa com o cabeçalho fixo, e a página não cresce. Em cartões (celular), quem rola é a página |
 | Tabela que vira cartões no celular | `table-wrap em-cartoes` + `data-l="Rótulo"` em cada `<td>` menos o primeiro |
 | Filtros | `<div class="filters">` com `select`/`input` e `aria-label`. Têm o visual das pílulas: trilho em `--surface-sunken`, raio `--radius-pill`, seta desenhada no CSS. O `select` com opção "todos" (`value=""`) continua cinza quando outro valor é escolhido, só com o texto em `--text-strong` e peso 500 (o normal é 400) |
 | Formulário | `<form class="panel"><div class="form-grid"><label>…` |
@@ -155,7 +155,7 @@ As classes `panel`, `stat-card`, `badge` etc. ficam no `<style>` da `interface.h
 
 - **Nada some no celular:** a gaveta lista todas as áreas e sub-abas.
 - Alvo de toque de pelo menos 44px no celular.
-- A página nunca rola de lado. Quem rola é a `.table-wrap`.
+- A página nunca rola de lado. Quem rola é a `.table-wrap`, de lado e, em tabela longa, também para baixo.
 - **Áreas e sub-abas** ficam na lista `AREAS` da `interface.html`: dela saem a faixa, o menu, a barra e o endereço (`#area/sub-aba`). Tela nova = uma linha ali + uma `<section id="sec-…">`.
 - Áreas com várias sub-abas na mesma seção marcam cada bloco com `data-aba="resumo"` (aceita mais de um, separados por espaço). Quem redesenha esses blocos chama `aplicarAba()` no fim.
 - **Até 2 assuntos por sub-aba**, juntos só se responderem à mesma pergunta.
@@ -205,6 +205,11 @@ Ligado pelo botão no menu, guardado só no navegador (`localStorage`, chave `te
 | 09/12/2026 | Área Config.: saiu a sub-aba Avisos (Telegram) e o ícone `bell` |
 | 09/12/2026 | Filtros no visual das pílulas (trilho cinza, pílula escura quando há um valor escolhido) em todas as telas. Saíram os textos de rodapé do Resumo e do Desempenho |
 | 09/12/2026 | Evolução: sem os filtros de semestre e de turma (`data-aba="resumo desempenho"` nos selects), porque com um semestre só não há evolução, as notas não têm mês e cada turma existe em um semestre só. A API também ignora esses filtros na evolução (`da_evolucao()`). A tabela da previsão se chama "Previsões" e saíram os textos de explicação embaixo do gráfico |
+| 09/12/2026 | Minha conta ganhou o painel Senha (atual, nova e repetida). A `api()` da tela só volta ao login num 401 se a sessão acabou mesmo, para senha ou código errado aparecerem como mensagem |
+| 09/12/2026 | Saiu a busca de aluno da barra do topo: o Monitoramento e Predições já têm a própria busca por nome |
+| 09/12/2026 | Config. passou a aparecer para todos os perfis, com a sub-aba Minha conta (ícone `user`): o próprio usuário liga a verificação por e-mail (e-mail, depois o código) e desliga com a senha atual e `confirm()` avisando que a segurança diminui. As outras sub-abas de Config. seguem só da secretaria, e a lista de usuários mostra a verificação só como selo Ligada ou Desligada (saíram o botão Desligar e o campo no cadastro) |
+| 09/12/2026 | Tabelas longas rolam dentro da `.table-wrap` (altura máxima de 640px ou 70% da tela) com o cabeçalho fixo (`position: sticky`). A linha de baixo do cabeçalho virou sombra, porque a borda some ao rolar |
+| 09/12/2026 | Config. > Usuários: botão Desligar na coluna de verificação por e-mail, com `confirm()` avisando que a ação diminui a segurança do login (o mesmo padrão de Desativar acesso) |
 | 09/12/2026 | Saiu a área Modelo (faixa, ícone `brain-circuit` e a seção `sec-avaliacao`): a tendência já aparece no gráfico de Evolução da Estatística, em linha do tempo. A rota `/api/estatisticas/tendencia` também saiu |
 | 09/12/2026 | Área Modelo: saiu a sub-aba Como decide (e a classe `.como-decide`), a explicação fica só na página Sobre. A aba "Como o modelo funciona" da Sobre passou a se chamar LLM, para as abas caberem sem rolagem no computador. Na tabela dos níveis da Sobre, a coluna do nível não quebra linha (`.nowrap`) |
 | 09/12/2026 | Evolução: ponto de previsão do semestre seguinte, em losango ligado por pontilhado, com o rótulo "previsão" acima, sem fundo próprio (fica na cor do painel). Embaixo, a tabela "Previsões" (`.prova-previsao`), com média prevista e real, sem texto de explicação. Legenda do ponto vazado virou "semestre em andamento, com notas parciais" |

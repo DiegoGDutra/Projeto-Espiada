@@ -32,6 +32,9 @@ FINALIDADES = {
     "senha": ("codigo_senha", "Espiada: troca de senha",
               "Seu código para criar uma senha nova no Espiada é {codigo}.\n\nEle vale por {min} minutos. "
               "Se não foi você que pediu, ignore este e-mail: a sua senha continua a mesma."),
+    "vincular": ("codigo_vinculo", "Espiada: confirme o e-mail de verificação",
+                 "Seu código para ligar a verificação por e-mail no Espiada é {codigo}.\n\nEle vale por {min} minutos. "
+                 "Se não foi você que pediu, ignore este e-mail."),
 }
 
 
@@ -87,7 +90,7 @@ def conferir(login, codigo, finalidade="login"):
     Na troca de senha a mensagem de erro é sempre a mesma, para não contar se o e-mail pedido tem login."""
     # ponytail: duas tentativas ao mesmo tempo podem contar como uma; o bloqueio do login (auditoria) segura o resto
     tabela = FINALIDADES[finalidade][0]
-    de_novo = "Peça um novo código" if finalidade == "senha" else "Entre de novo com e-mail e senha"
+    de_novo = "Entre de novo com e-mail e senha" if finalidade == "login" else "Peça um novo código"
     generico = "código incorreto ou vencido. Confira o e-mail ou peça um novo código"
     achado = consultar(f"""SELECT codigo_hash, tentativas, expira_em < {AGORA} AS vencido
                              FROM {tabela} WHERE login = %s""", login)

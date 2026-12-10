@@ -360,6 +360,13 @@ CREATE TABLE IF NOT EXISTS codigo_mfa (
   expira_em   TEXT NOT NULL,                    -- UTC, AAAA-MM-DD HH:MM:SS
   tentativas  INTEGER NOT NULL DEFAULT 0
 );
+-- Minha conta: código mandado ao e-mail de verificação novo, que só passa a valer quando o código volta certo.
+CREATE TABLE IF NOT EXISTS codigo_vinculo (
+  login       TEXT PRIMARY KEY REFERENCES usuario(login) ON DELETE CASCADE,
+  codigo_hash TEXT NOT NULL,
+  expira_em   TEXT NOT NULL,                    -- UTC, AAAA-MM-DD HH:MM:SS
+  tentativas  INTEGER NOT NULL DEFAULT 0
+);
 -- "Esqueci minha senha": código mandado para o e-mail de verificação (ou o próprio login), mesmo formato do de cima.
 CREATE TABLE IF NOT EXISTS codigo_senha (
   login       TEXT PRIMARY KEY REFERENCES usuario(login) ON DELETE CASCADE,

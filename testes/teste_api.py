@@ -66,14 +66,38 @@ chama("POST", "/api/usuarios", {"login": "y@simpa.test", "perfil": "aluno", "nom
                                 "vinculo": "AES0001"}, 409)  # AES0001 já tem login (o padrão)
 assert "Teste" not in str(banco.consultar("SELECT senha_hash FROM usuario"))  # só hash
 
-# ---------- verificação em duas etapas (MFA): só para quem tem e-mail de verificação cadastrado ----------
+# ---------- verificação em duas etapas (MFA): cada usuário liga e desliga a própria, em Config. > Minha conta ----------
 enviados = []
 mfa.enviar = lambda destino, codigo, finalidade="login": enviados.append((destino, codigo, finalidade))  # simula o SMTP
-chama("POST", "/api/usuarios", {"login": "z@simpa.test", "perfil": "secretaria", "nome": "Z", "senha": SENHA,
-                                "email_mfa": "sem-arroba"}, 400)
+# a secretaria não define o MFA de ninguém: o campo no cadastro é ignorado e a rota antiga não existe mais
 chama("POST", "/api/usuarios", {"login": "bia@simpa.test", "perfil": "secretaria", "nome": "Bia", "senha": SENHA,
                                 "email_mfa": "Bia.Real@Exemplo.com"}, 201)
 chama("POST", "/api/usuarios", {"login": "caio@simpa.test", "perfil": "secretaria", "nome": "Caio", "senha": SENHA}, 201)
+assert usuario.email_mfa("bia@simpa.test") is None
+chama("PUT", "/api/usuarios/caio@simpa.test/email_mfa", {"email_mfa": "caio@exemplo.com"}, 404)
+
+
+def liga_mfa(login, email, senha=SENHA, erros=True):
+    """O próprio usuário liga: pede o código para o e-mail novo e confirma. Devolve o cliente com a sessão aberta.
+    erros=False pula os pedidos inválidos: cada conta pede no máximo 3 códigos a cada 15 min, e eles também contam."""
+    c = Espiada.app.test_client()
+    assert c.post("/api/login", json={"login": login, "senha": senha}).status_code == 200
+    assert c.get("/api/conta/mfa").get_json() == {"email_mfa": None}
+    if erros:
+        assert c.post("/api/conta/mfa/confirmar", json={"codigo": "123456"}).status_code == 400  # sem pedir o código antes
+        assert c.post("/api/conta/mfa/codigo", json={"email_mfa": "sem-arroba"}).status_code == 400
+    assert c.post("/api/conta/mfa/codigo", json={"email_mfa": email}).status_code == 200 and enviados[-1][2] == "vincular"
+    assert enviados[-1][0] == email.lower() and usuario.email_mfa(login) is None  # só vale depois do código
+    errado = "000000" if enviados[-1][1] != "000000" else "111111"
+    assert c.post("/api/conta/mfa/confirmar", json={"codigo": errado}).status_code == 401 and usuario.email_mfa(login) is None
+    assert c.post("/api/conta/mfa/confirmar", json={"codigo": enviados[-1][1]}).get_json()["email_mfa"] == email.lower()
+    assert c.get("/api/conta/mfa").get_json() == {"email_mfa": email.lower()}
+    return c
+
+
+assert Espiada.app.test_client().get("/api/conta/mfa").status_code == 401  # sem login, nada
+liga_mfa("bia@simpa.test", "Bia.Real@Exemplo.com")
+enviados.clear()
 mfa_cli = Espiada.app.test_client()
 assert mfa_cli.post("/api/login", json={"login": "caio@simpa.test", "senha": SENHA}).status_code == 200 and not enviados
 r = mfa_cli.post("/api/login", json={"login": "bia@simpa.test", "senha": SENHA})  # senha certa: falta o código
@@ -98,12 +122,14 @@ with banco.transacao() as con:
 assert "vencido" in mfa_cli.post("/api/login/codigo", json={"codigo": enviados[-1][1]}).get_json()["erro"]
 # código sem login antes: recusa
 assert Espiada.app.test_client().post("/api/login/codigo", json={"codigo": "123456"}).status_code == 401
-# a secretaria liga e desliga a verificação de outro usuário
-assert chama("PUT", "/api/usuarios/caio@simpa.test/email_mfa", {"email_mfa": "caio@exemplo.com"})["email_mfa"] == "caio@exemplo.com"
+# o próprio usuário desliga, e desligar pede a senha de novo
+caio = liga_mfa("caio@simpa.test", "caio@exemplo.com")
 assert mfa_cli.post("/api/login", json={"login": "caio@simpa.test", "senha": SENHA}).status_code == 202
-assert chama("PUT", "/api/usuarios/caio@simpa.test/email_mfa", {"email_mfa": ""})["email_mfa"] is None
+assert caio.post("/api/conta/mfa/desligar", json={"senha": "Errada#123"}).status_code == 401
+assert usuario.email_mfa("caio@simpa.test") == "caio@exemplo.com"
+assert caio.post("/api/conta/mfa/desligar", json={"senha": SENHA}).get_json()["email_mfa"] is None
 assert mfa_cli.post("/api/login", json={"login": "caio@simpa.test", "senha": SENHA}).status_code == 200
-chama("PUT", "/api/usuarios/ninguem@simpa.test/email_mfa", {"email_mfa": ""}, 404)
+assert "codigo" not in str(banco.consultar("SELECT corpo FROM auditoria WHERE funcao = 'auth.confirmar_mfa_conta'"))
 # códigos errados contam para o bloqueio do login, como senhas erradas
 mfa_cli.post("/api/login", json={"login": "bia@simpa.test", "senha": SENHA})
 for _ in range(4):
@@ -123,7 +149,8 @@ assert r.status_code == 401 and "incorreto ou vencido" in r.get_json()["erro"], 
 r = rec.post("/api/senha/esqueci", json={"login": " Caio@Simpa.test "})
 assert r.status_code == 400 and "vincular um e-mail" in r.get_json()["erro"] and not enviados, r.get_json()
 # com e-mail vinculado, o código vai para ele
-chama("PUT", "/api/usuarios/caio@simpa.test/email_mfa", {"email_mfa": "caio@exemplo.com"})
+caio = liga_mfa("caio@simpa.test", "caio@exemplo.com", erros=False)
+enviados.clear()
 assert rec.post("/api/senha/esqueci", json={"login": " Caio@Simpa.test "}).get_json() == {"ok": True}
 assert len(enviados) == 1 and enviados[0][0] == "caio@exemplo.com" and enviados[0][2] == "senha", enviados
 cod = enviados[0][1]
@@ -141,7 +168,22 @@ assert "caio@simpa.test" in corpos and cod not in corpos and NOVA not in corpos 
 # mais de 3 pedidos em 15 min para o mesmo e-mail: 429
 assert rec.post("/api/senha/esqueci", json={"login": "caio@simpa.test"}).status_code == 200
 assert rec.post("/api/senha/esqueci", json={"login": "caio@simpa.test"}).status_code == 429
-chama("PUT", "/api/usuarios/caio@simpa.test/email_mfa", {"email_mfa": ""})
+assert caio.post("/api/conta/mfa/desligar", json={"senha": NOVA}).get_json()["email_mfa"] is None
+
+# ---------- Minha conta: cada usuário troca a própria senha ----------
+chama("POST", "/api/usuarios", {"login": "dani@simpa.test", "perfil": "secretaria", "nome": "Dani", "senha": SENHA}, 201)
+dani = Espiada.app.test_client()
+assert dani.post("/api/login", json={"login": "dani@simpa.test", "senha": SENHA}).status_code == 200
+NOVA_DANI = "Dani#2026nova"
+assert dani.post("/api/conta/senha", json={"senha_atual": "Errada#123", "senha_nova": NOVA_DANI}).status_code == 401
+assert dani.post("/api/conta/senha", json={"senha_atual": SENHA, "senha_nova": "fraca"}).status_code == 400
+assert dani.post("/api/conta/senha", json={"senha_atual": SENHA, "senha_nova": SENHA}).status_code == 400  # igual à atual
+assert dani.post("/api/conta/senha", json={"senha_atual": SENHA, "senha_nova": NOVA_DANI}).get_json() == {"ok": True}
+assert dani.get("/api/conta/mfa").status_code == 200  # a sessão continua aberta
+assert usuario.autenticar("dani@simpa.test", NOVA_DANI) and not usuario.autenticar("dani@simpa.test", SENHA)
+corpos = str(banco.consultar("SELECT corpo FROM auditoria WHERE funcao = 'auth.trocar_senha_conta'"))
+assert NOVA_DANI not in corpos and SENHA not in corpos and "Errada#123" not in corpos  # senhas nunca são gravadas
+assert Espiada.app.test_client().post("/api/conta/senha", json={"senha_atual": "x", "senha_nova": "y"}).status_code == 401
 
 # ---------- secretaria vê tudo ----------
 assert chama("GET", "/api/cursos")[0]["nome"] == "Engenharia de Software"

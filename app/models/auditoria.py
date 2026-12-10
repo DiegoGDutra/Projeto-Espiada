@@ -10,7 +10,7 @@ import json
 from models.banco import consultar, transacao
 
 LIMITE_CHAMADAS, JANELA_H = 10, 3
-OCULTOS = {"senha", "codigo"}  # campos do corpo que não vão para o registro (o código do MFA também)
+OCULTOS = {"senha", "senha_atual", "senha_nova", "codigo"}  # campos do corpo que não vão para o registro
 CORPO_MAX = 2000        # caracteres do corpo guardados por linha
 LISTA_MAX = 200         # linhas que a tela recebe por consulta
 
@@ -60,7 +60,9 @@ def falhas_de_login(login, minutos):
     (status 200; a senha certa de quem ainda precisa do código responde 202 e não zera a conta)."""
     return consultar("""
         SELECT count(*) AS n FROM auditoria
-         WHERE login = %s AND funcao IN ('auth.entrar', 'auth.conferir_codigo', 'auth.redefinir_senha') AND status = 401
+         WHERE login = %s AND funcao IN ('auth.entrar', 'auth.conferir_codigo', 'auth.redefinir_senha',
+                                         'auth.confirmar_mfa_conta', 'auth.desligar_mfa_conta', 'auth.trocar_senha_conta')
+           AND status = 401
            AND criado_em > to_char(now() AT TIME ZONE 'UTC' - make_interval(mins => %s), 'YYYY-MM-DD HH24:MI:SS')
            AND auditoria_id > coalesce((SELECT max(auditoria_id) FROM auditoria
                                          WHERE login = %s AND funcao IN ('auth.entrar', 'auth.conferir_codigo')

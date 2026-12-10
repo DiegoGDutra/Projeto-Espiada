@@ -5,7 +5,7 @@ import threading
 import click
 from flask import Blueprint, abort, current_app, g, jsonify, request, session
 
-from controllers.comum import exige, ler_json
+from controllers.comum import exige, ler_json, registrar_mudanca
 from models import auditoria, mfa, usuario
 from models.banco import ErroModelo, criar_banco
 
@@ -117,8 +117,8 @@ def esqueci_senha():
     # ponytail: com login de verdade a resposta demora o envio do e-mail; o tempo ainda pode contar quem tem conta
     if u and u["ativo"]:
         if not u["email_mfa"]:
-            abort(400, "esta conta não tem e-mail vinculado. Peça à secretaria para vincular um e-mail à sua conta "
-                       "e tente de novo")
+            abort(400, "esta conta não tem e-mail de verificação, então não há para onde mandar o código. Procure a "
+                       "secretaria. Depois de entrar, você pode vincular um e-mail em Config. > Minha conta")
         mfa.iniciar(login, u["email_mfa"], "senha")
     session["senha_login"] = login
     return jsonify(ok=True)
@@ -165,8 +165,68 @@ def sessao_atual():
 def cadastrar_usuario():
     exige("secretaria")  # só a secretaria cadastra perfis
     d = ler_json("login", "perfil", "nome", "senha")
-    return jsonify(usuario.criar(d["login"], d["perfil"], d["nome"], d["senha"], d.get("vinculo"),
-                                 d.get("email_mfa"))), 201
+    # o e-mail de verificação (MFA) é escolha de cada usuário, em Config. > Minha conta: a secretaria não define
+    return jsonify(usuario.criar(d["login"], d["perfil"], d["nome"], d["senha"], d.get("vinculo"))), 201
+
+
+# ---------- Minha conta: cada usuário liga e desliga a própria verificação por e-mail (MFA) ----------
+
+@bp.get("/api/conta/mfa")
+def mfa_conta():
+    return jsonify({"email_mfa": usuario.email_mfa(session["login"])})
+
+
+@bp.post("/api/conta/mfa/codigo")
+def pedir_codigo_mfa_conta():
+    """1ª etapa de ligar: {"email_mfa": "..."}. Manda um código para esse e-mail, que só vale depois do código voltar."""
+    login = session["login"]
+    email = usuario.validar_email_mfa(ler_json("email_mfa")["email_mfa"])
+    if not email:
+        abort(400, "informe o e-mail que vai receber o código")
+    _reservar(login, lambda: auditoria.chamadas_recentes(login, "auth.pedir_codigo_mfa_conta", BLOQUEIO_MIN),
+              MAX_PEDIDOS, BLOQUEIO_MIN)
+    destino = mfa.iniciar(login, email, "vincular")
+    session["mfa_novo_email"] = email  # cookie assinado: o usuário não troca o e-mail entre o pedido e o código
+    return jsonify(destino=destino)
+
+
+@bp.post("/api/conta/mfa/confirmar")
+def confirmar_mfa_conta():
+    """2ª etapa de ligar: {"codigo": "123456"}. Código certo: o e-mail passa a valer no próximo login."""
+    login, email = session["login"], session.get("mfa_novo_email")
+    if not email:
+        abort(400, "peça primeiro o código para o e-mail novo")
+    _reservar(login, lambda: auditoria.falhas_de_login(login, BLOQUEIO_MIN), MAX_FALHAS, BLOQUEIO_MIN)
+    mfa.conferir(login, ler_json("codigo")["codigo"], "vincular")
+    session.pop("mfa_novo_email")
+    registrar_mudanca({"email_mfa": usuario.email_mfa(login)})
+    return jsonify(usuario.definir_email_mfa(login, email))
+
+
+@bp.post("/api/conta/senha")
+def trocar_senha_conta():
+    """{"senha_atual", "senha_nova"}: troca a própria senha. A atual é conferida (errada conta no bloqueio do login), a
+    nova segue a regra de senha forte e a sessão continua aberta."""
+    login = session["login"]
+    dados = ler_json("senha_atual", "senha_nova")
+    _reservar(login, lambda: auditoria.falhas_de_login(login, BLOQUEIO_MIN), MAX_FALHAS, BLOQUEIO_MIN)
+    if not usuario.autenticar(login, dados["senha_atual"]):
+        abort(401, "senha atual incorreta")
+    if dados["senha_nova"] == dados["senha_atual"]:
+        abort(400, "a senha nova precisa ser diferente da atual")
+    usuario.trocar_senha(login, dados["senha_nova"])
+    return jsonify(ok=True)
+
+
+@bp.post("/api/conta/mfa/desligar")
+def desligar_mfa_conta():
+    """{"senha": "..."}: desligar pede a senha de novo, para quem pegar uma sessão aberta não tirar a proteção."""
+    login = session["login"]
+    _reservar(login, lambda: auditoria.falhas_de_login(login, BLOQUEIO_MIN), MAX_FALHAS, BLOQUEIO_MIN)
+    if not usuario.autenticar(login, ler_json("senha")["senha"]):
+        abort(401, "senha incorreta")
+    registrar_mudanca({"email_mfa": usuario.email_mfa(login)})
+    return jsonify(usuario.definir_email_mfa(login, ""))
 
 
 @bp.cli.command("criar-usuario")

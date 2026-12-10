@@ -45,16 +45,3 @@ def definir_ativo(login):
     valor = ler_json("ativo")["ativo"]
     registrar_mudanca({"ativo": usuario.ativo(login)})
     return jsonify(usuario.definir_ativo(login, valor, session["login"]))
-
-
-@bp.put("/api/usuarios/<login>/email_mfa")
-def definir_email_mfa(login):
-    """Corpo {"email_mfa": "pessoa@exemplo.com"} liga a verificação por e-mail no login; "" desliga."""
-    exige("secretaria")
-    login = login.strip().lower()
-    dados = ler_json()  # aqui o vazio vale: desliga a verificação
-    if "email_mfa" not in dados:
-        abort(400, "campos obrigatórios: email_mfa")
-    email = dados["email_mfa"]
-    registrar_mudanca({"email_mfa": usuario.email_mfa(login)})
-    return jsonify(usuario.definir_email_mfa(login, email))
